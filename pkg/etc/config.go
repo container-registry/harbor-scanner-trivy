@@ -60,10 +60,13 @@ type Trivy struct {
 	SkipVEXRepoUpdate bool          `env:"SCANNER_TRIVY_SKIP_VEX_REPO_UPDATE" envDefault:"false"`
 	Timeout           time.Duration `env:"SCANNER_TRIVY_TIMEOUT" envDefault:"5m0s"`
 	UseSBOMAccessory  bool          `env:"SCANNER_TRIVY_USE_SBOM_ACCESSORY" envDefault:"false"`
-	ImageSrc          string        `env:"SCANNER_TRIVY_IMAGE_SRC" envDefault:"remote"`
-	SkipVersionCheck  bool          `env:"SCANNER_TRIVY_SKIP_VERSION_CHECK" envDefault:"true"`
-	DisableTelemetry  bool          `env:"SCANNER_TRIVY_DISABLE_TELEMETRY" envDefault:"true"`
-	MaxImageSize      string        `env:"SCANNER_TRIVY_MAX_IMAGE_SIZE"`
+	// No envDefault: caarlos0/env v11 swaps an empty value for the default,
+	// and an explicit SCANNER_TRIVY_IMAGE_SRC="" has to keep Trivy's own probing.
+	// GetConfig sets "remote" only when the variable is absent.
+	ImageSrc         string `env:"SCANNER_TRIVY_IMAGE_SRC"`
+	SkipVersionCheck bool   `env:"SCANNER_TRIVY_SKIP_VERSION_CHECK" envDefault:"true"`
+	DisableTelemetry bool   `env:"SCANNER_TRIVY_DISABLE_TELEMETRY" envDefault:"true"`
+	MaxImageSize     string `env:"SCANNER_TRIVY_MAX_IMAGE_SIZE"`
 	// Empty derives a soft limit from the container memory limit, "off" leaves
 	// the child environment untouched; see childGoMemLimit.
 	ChildGoMemLimit string `env:"SCANNER_TRIVY_CHILD_GOMEMLIMIT"`
@@ -131,6 +134,10 @@ func GetConfig() (Config, error) {
 
 	if cfg.API.MetricsEnabled && (cfg.Metrics.CollectionInterval < time.Second || cfg.Metrics.CollectionTimeout <= 0 || cfg.Metrics.CollectionTimeout > cfg.Metrics.CollectionInterval || cfg.Metrics.CacheMaxFiles < 1 || cfg.Metrics.CacheMaxFiles > 1000000) {
 		return cfg, fmt.Errorf("invalid metrics collection settings: interval must be >=1s, timeout in (0, interval], and max files in [1, 1000000]")
+	}
+
+	if _, ok := os.LookupEnv("SCANNER_TRIVY_IMAGE_SRC"); !ok {
+		cfg.Trivy.ImageSrc = "remote"
 	}
 
 	if _, ok := os.LookupEnv("SCANNER_TRIVY_DEBUG_MODE"); !ok {

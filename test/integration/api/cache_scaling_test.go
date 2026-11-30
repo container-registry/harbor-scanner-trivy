@@ -146,8 +146,8 @@ func TestDedicatedCacheBackends(t *testing.T) {
 			}
 			var cacheKeys []string
 			iterator := rdb.Scan(ctx, 0, "fanal::*", 100).Iterator()
-			for iterator.Next(ctx) {
-				cacheKeys = append(cacheKeys, iterator.Val())
+			for key := range iterator.Vals(ctx) {
+				cacheKeys = append(cacheKeys, key)
 			}
 			require.NoError(t, iterator.Err())
 			require.NotEmpty(t, cacheKeys)
