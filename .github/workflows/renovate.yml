@@ -3,20 +3,32 @@ name: Renovate
 
 on:
   schedule:
-    # Weekly, Monday 01:00 UTC. renovate.json sets no schedule of its own.
-    - cron: "0 1 * * 1"
+    # Daily. Off the hour because top-of-hour crons queue for hours.
+    # renovate.json sets no schedule of its own.
+    - cron: "17 3 * * *"
+  # Ticking a box on the Dependency Dashboard edits the issue. The job filter
+  # below keeps this to human edits of that one issue.
+  issues:
+    types: [edited]
   workflow_dispatch:
 
 permissions: {}
-
-concurrency:
-  group: renovate
-  cancel-in-progress: false
 
 jobs:
   renovate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Only the Dependency Dashboard (#186). Renovate rewrites it on every run
+    # as a bot, so bot edits must not start another run.
+    if: >-
+      github.event_name != 'issues' ||
+      (github.event.issue.number == 186 &&
+       github.event.sender.type != 'Bot')
+    # Job level, not workflow level: a job skipped by the filter above never
+    # joins the group, so an ignored issue edit can't replace a pending run.
+    concurrency:
+      group: renovate
+      cancel-in-progress: false
     # Only to read versions.env. Renovate acts through the app token minted
     # below, never through GITHUB_TOKEN.
     permissions:
