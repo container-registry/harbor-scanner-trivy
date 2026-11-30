@@ -3,6 +3,8 @@
   "description": "Renovate owns every dependency: the versions.env pins, go.mod/go.sum and the GitHub Actions in .github. 3 days Supply-chain cooldown for dependencies.",
   "enabledManagers": ["custom.regex", "gomod", "github-actions"],
   "dependencyDashboard": {"enabled": true},
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 0,
   "minimumReleaseAge": "3 days",
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "commitBody": "Signed-off-by: {{{gitAuthor}}}",
