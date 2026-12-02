@@ -249,7 +249,7 @@ TLS, FluxCD, and air-gapped installs. CI renders all of them on every change.
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | Harbor Scanner Trivy Authors | <vadim@8gears.com> | <https://github.com/container-registry/harbor-scanner-trivy> |
 
