@@ -21,10 +21,16 @@
   ],
   "packageRules": [
     {
-      "description": "No publish date reaches Renovate for these: our own Harbor registry has none, and Docker Hub's node tag listing gets rate-limited before the current tag. timestamp-required would hold them back forever, so they take the update without the cooldown",
+      "description": "Docker Hub's node tag listing sometimes gets rate-limited before the current tag, leaving no publish date. timestamp-required would hold node back forever; timestamp-optional keeps the cooldown whenever a date does arrive",
       "matchDatasources": ["docker"],
-      "matchDepNames": ["8gears.container-registry.com/healthprobe/healthprobe", "node"],
+      "matchDepNames": ["node"],
       "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Our own healthprobe image: the Harbor registry never reports a publish date, so no cooldown can apply. Turning the check off (rather than timestamp-optional) keeps Renovate from warning about it on the Dependency Dashboard",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["8gears.container-registry.com/healthprobe/healthprobe"],
+      "minimumReleaseAge": null
     },
     {
       "description": "One PR for all Go minor and patch updates (was dependabot's gomod-minor-patch group); majors and the go directive get their own PRs",
