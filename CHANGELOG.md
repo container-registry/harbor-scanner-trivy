@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.44.0](https://github.com/container-registry/harbor-scanner-trivy/compare/v0.43.1...v0.44.0) (2026-12-02)
+
+
+### Features
+
+* **deps:** update aquasec/trivy docker tag to v0.77.0 ([#206](https://github.com/container-registry/harbor-scanner-trivy/issues/206)) ([62f1a40](https://github.com/container-registry/harbor-scanner-trivy/commit/62f1a402ba9631e413779b4b5ae64433dcd56b13))
+
+
+### Bug Fixes
+
+* **deps:** Build with Go 1.27.4 and patched docker/distribution ([#181](https://github.com/container-registry/harbor-scanner-trivy/issues/181)) ([6bd332c](https://github.com/container-registry/harbor-scanner-trivy/commit/6bd332cecc61fd68da27be708d84d33e8ef9d757))
+* **deps:** update go minor and patch updates ([#193](https://github.com/container-registry/harbor-scanner-trivy/issues/193)) ([6ffd5cb](https://github.com/container-registry/harbor-scanner-trivy/commit/6ffd5cb1b769c316f3b7929a11da958a956f3cc1))
+
 ## [0.43.1](https://github.com/container-registry/harbor-scanner-trivy/compare/v0.43.0...v0.43.1) (2026-11-26)
 
 
