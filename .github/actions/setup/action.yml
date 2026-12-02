@@ -49,8 +49,8 @@ runs:
         # GitHub release downloads sometimes fail with bursts of 5xx or with codes
         # curl does not retry by default (e.g. 618), so retry every error with a delay.
         fetch() {
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 \
-            --connect-timeout 15 --max-time 120 "$1" -o "$2"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --retry-max-time 60 \
+            --connect-timeout 15 --max-time 30 "$1" -o "$2"
         }
         base_url="https://github.com/go-task/task/releases/download/v${version}"
         fetch "${base_url}/${archive}" "${tool_dir}/${archive}"
