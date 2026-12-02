@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.4](https://github.com/container-registry/harbor-scanner-trivy/compare/chart-v1.1.3...chart-v1.1.4) (2026-12-02)
+
+
+### Miscellaneous
+
+* **deps:** update dependency norwoodj/helm-docs to v1.15.1 ([#203](https://github.com/container-registry/harbor-scanner-trivy/issues/203)) ([7cec50b](https://github.com/container-registry/harbor-scanner-trivy/commit/7cec50bbe4d6982febdf5996e412cca0e065f817))
+* release adapter 0.44.0 ([#182](https://github.com/container-registry/harbor-scanner-trivy/issues/182)) ([bf6bb34](https://github.com/container-registry/harbor-scanner-trivy/commit/bf6bb3451e30ffd844b04c75091d646ac60a2d57))
+
 ## [1.1.3](https://github.com/container-registry/harbor-scanner-trivy/compare/chart-v1.1.2...chart-v1.1.3) (2026-11-26)
 
 
