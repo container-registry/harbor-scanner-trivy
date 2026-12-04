@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.1](https://github.com/container-registry/harbor-scanner-trivy/compare/v0.44.0...v0.44.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* Trust Mounted CA Certificates In The Adapter Image ([#208](https://github.com/container-registry/harbor-scanner-trivy/issues/208)) ([39f68a0](https://github.com/container-registry/harbor-scanner-trivy/commit/39f68a08f5a5c5e1bdb7b44f0ee262702b6bac06))
+
 ## [0.44.0](https://github.com/container-registry/harbor-scanner-trivy/compare/v0.43.1...v0.44.0) (2026-12-02)
 
 
