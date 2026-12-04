@@ -226,6 +226,14 @@ The adapter reads all configuration from environment variables at startup; it ha
 | `SCANNER_JOB_QUEUE_REDIS_NAMESPACE` | `harbor.scanner.trivy:job-queue` | Key namespace for the Redis-backed job queue |
 | `SCANNER_JOB_QUEUE_WORKER_CONCURRENCY` | `1` | Workers per adapter pod. Keep this at `1`; do not increase it to scale throughput. See [Scaling scan throughput](#scaling-scan-throughput) |
 
+### Private CA certificates
+
+The image sets `SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert`, the same value as
+the Harbor images. The adapter and the Trivy CLI it runs are Go programs, so both trust every PEM certificate in these
+directories on top of the public bundle: mount a private CA into `/etc/harbor/ca`, or keep the goharbor chart's
+`caBundleSecretName` mount at `/harbor_cust_cert`. Go does not read subdirectories and reads the certificates once per
+process. Setting `SSL_CERT_DIR` in the deployment replaces this list, as the chart's `extraCA` does.
+
 ### Scaling scan throughput
 
 Keep `SCANNER_JOB_QUEUE_WORKER_CONCURRENCY=1` and add pods for throughput, each with its own local database

@@ -38,6 +38,10 @@ RUN chown -R scanner:scanner /home/scanner /usr/local/bin/trivy
 # UI; the commit suffix pins the exact source the trivy binary was built from.
 ENV TRIVY_VERSION="${TRIVY_VERSION} (${TRIVY_COMMIT})"
 
+# Same CA directories as the Harbor images. A set SSL_CERT_DIR replaces Go's
+# defaults, so /etc/ssl/certs and /etc/pki/tls/certs are listed again.
+ENV SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert
+
 EXPOSE 8080
 EXPOSE 8443
 # Shell form so port and scheme follow SCANNER_API_SERVER_ADDR and the TLS
