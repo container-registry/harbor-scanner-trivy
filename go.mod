@@ -10,6 +10,7 @@ require (
 	github.com/gorilla/mux v1.8.1
 	github.com/gorilla/schema v1.4.1
 	github.com/opencontainers/go-digest v1.0.0
+<<<<<<< HEAD
 	github.com/prometheus/client_golang v1.25.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/samber/lo v1.53.0
@@ -17,6 +18,15 @@ require (
 	github.com/testcontainers/testcontainers-go v0.45.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da
+=======
+	github.com/prometheus/client_golang v1.19.0
+	github.com/redis/go-redis/v9 v9.6.3
+	github.com/samber/lo v1.47.0
+	github.com/stretchr/testify v1.11.1
+	github.com/testcontainers/testcontainers-go v0.32.0
+	golang.org/x/net v0.60.0
+	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1
+>>>>>>> c193ec3 (fix(deps): bump github.com/redis/go-redis/v9 to v9.6.3 (CVE-2025-29923))
 )
 
 require (
