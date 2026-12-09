@@ -25,8 +25,18 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
+<<<<<<< HEAD
 // versionsEnv is the repository's pin file, relative to this package.
 const versionsEnv = "../../versions.env"
+=======
+var (
+	trivyScanner = harbor.Scanner{
+		Name:    "Trivy",
+		Vendor:  "Aqua Security",
+		Version: "0.76.2",
+	}
+)
+>>>>>>> 57c37f6 (chore: Bump Go to 1.26.10 and Trivy to v0.76.2)
 
 // trivyVersionRegexp matches the Scanner.Version the image stamps,
 // "<version> (<short-sha>)". The version comes from TRIVY_BASE_IMAGE_VERSION

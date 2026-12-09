@@ -1,6 +1,10 @@
 module github.com/container-registry/harbor-scanner-trivy
 
+<<<<<<< HEAD
 go 1.27.4
+=======
+go 1.26.10
+>>>>>>> 57c37f6 (chore: Bump Go to 1.26.10 and Trivy to v0.76.2)
 
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
