@@ -63,6 +63,10 @@ type ScanTarget struct {
 }
 
 func newTarget(ctx context.Context, imageRef ImageRef, config etc.Trivy, ambassador ext.Ambassador, useSBOMAccessory bool, recorders ...*metrics.Recorder) (ScanTarget, error) {
+	if imageRef.PackageURL != "" {
+		return newPackageTarget(imageRef, config, ambassador)
+	}
+
 	recorder := metrics.Optional(recorders)
 	var nameOpts []name.Option
 	slog.Debug("newTarget",

@@ -69,6 +69,7 @@ func TestController_Scan(t *testing.T) {
 	artifact := harbor.Artifact{
 		Repository: "library/mongo",
 		Digest:     "sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+		PURL:       "pkg:npm/lodash@4.17.4",
 	}
 	jobKey := job.ScanJobKey{
 		ID:       "job:123",
@@ -140,7 +141,8 @@ func TestController_Scan(t *testing.T) {
 							Username: "user",
 							Password: "password",
 						},
-						NonSSL: false,
+						NonSSL:     false,
+						PackageURL: "pkg:npm/lodash@4.17.4",
 					},
 					trivy.ScanOption{Format: "json"},
 				},
@@ -215,7 +217,8 @@ func TestController_Scan(t *testing.T) {
 							Username: "user",
 							Password: "password",
 						},
-						NonSSL: false,
+						NonSSL:     false,
+						PackageURL: "pkg:npm/lodash@4.17.4",
 					},
 					trivy.ScanOption{Format: "json"},
 				},

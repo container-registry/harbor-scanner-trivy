@@ -13,7 +13,12 @@ type ScanReport struct {
 
 type ScanResult struct {
 	Target          string          `json:"Target"`
+	Packages        []Package       `json:"Packages"`
 	Vulnerabilities []Vulnerability `json:"Vulnerabilities"`
+}
+
+type Package struct {
+	Name string `json:"Name"`
 }
 
 type Metadata struct {
@@ -42,6 +47,7 @@ type CVSSInfo struct {
 type Report struct {
 	SBOM            any
 	Vulnerabilities []Vulnerability
+	PackageCount    int // Packages Trivy recognized, vulnerable or not
 }
 
 type Vulnerability struct {

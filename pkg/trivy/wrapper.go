@@ -38,6 +38,8 @@ type ImageRef struct {
 	Name   string
 	Auth   RegistryAuth
 	NonSSL bool
+	// PackageURL, when set, is scanned instead of the image layers.
+	PackageURL string
 }
 
 type ScanOption struct {
@@ -239,6 +241,9 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 			Cause:    err,
 		}
 	}
+	if imageRef.PackageURL != "" && opt.Format == FormatJSON && report.PackageCount == 0 {
+		return Report{}, false, unsupportedPackage(imageRef, fmt.Sprintf("Trivy did not recognize the package %q", imageRef.PackageURL))
+	}
 	return report, target.fromAccessory, nil
 }
 
@@ -263,13 +268,16 @@ func (w *wrapper) parseJSONReport(reportFile io.Reader) (Report, error) {
 	}
 
 	var vulnerabilities []Vulnerability
+	packages := 0
 	for _, scanResult := range scanReport.Results {
 		slog.Debug("Parsing vulnerabilities", slog.String("target", scanResult.Target))
 		vulnerabilities = append(vulnerabilities, scanResult.Vulnerabilities...)
+		packages += len(scanResult.Packages)
 	}
 
 	return Report{
 		Vulnerabilities: vulnerabilities,
+		PackageCount:    packages,
 	}, nil
 }
 

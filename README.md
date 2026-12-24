@@ -91,6 +91,10 @@ What that means in operation:
   the image with this adapter, the scan reads it instead of pulling layers: 6x to 35x faster per scan, identical
   findings, automatic fallback to a full image scan. In production, a 4,221-artifact "Scan All" went from 3h 24m to
   1h 30m with zero fallbacks ([measurements](https://github.com/container-registry/harbor-scanner-trivy/pull/38#issuecomment-5506161158)).
+- A single software package can be scanned by its [package URL](https://github.com/package-url/purl-spec), such as
+  `pkg:npm/lodash@4.17.4`. The caller sends it as `artifact.purl` in the scan request and the adapter matches the
+  package itself instead of reading layers. The `harbor.scanner-adapter/purl-types` metadata property lists the
+  supported types; any other type fails the scan rather than reporting it clean.
 - Trivy is compiled from source at the pinned version, so a vulnerable dependency can be
   overridden via `go mod` before Aqua cuts a release. The Trivy version and commit the binary was built from show
   up as the scanner version in Harbor's UI.

@@ -84,6 +84,9 @@ type Artifact struct {
 	Repository string `json:"repository"`
 	Digest     string `json:"digest"`
 	MimeType   string `json:"mime_type,omitempty"`
+	// PURL identifies a software package. When set, the package is scanned
+	// instead of the artifact's layers. Not defined by Scanners API.
+	PURL string `json:"purl,omitempty"`
 }
 
 // ScanReportQuery is a struct for the query parameters at "/scan/{scan_request_id}/report".
