@@ -251,6 +251,9 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 	if imageRef.PackageURL != "" && opt.Format == FormatJSON && report.PackageCount == 0 {
 		return Report{}, false, unsupportedPackage(imageRef, fmt.Sprintf("Trivy did not recognize the package %q", imageRef.PackageURL))
 	}
+	if imageRef.PackageURL != "" && opt.Format == FormatJSON && versionNotCompared(diagnostics) {
+		return Report{}, false, unsupportedPackage(imageRef, fmt.Sprintf("Trivy cannot compare the version of the package %q", imageRef.PackageURL))
+	}
 	if imageRef.PackageURL != "" {
 		// Advisories can list one CVE under several spellings of the same package.
 		report.Vulnerabilities = lo.UniqBy(report.Vulnerabilities, func(v Vulnerability) string { return v.VulnerabilityID })

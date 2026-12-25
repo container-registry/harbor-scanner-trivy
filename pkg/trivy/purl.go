@@ -149,6 +149,13 @@ func parsePackageURL(purl string) (purlType, name string, err error) {
 	return strings.ToLower(purlType), name, nil
 }
 
+// versionNotCompared reports whether Trivy skipped advisories because it could not
+// parse the package's version. Trivy only warns and exits 0 without findings. A
+// bad range in an advisory is logged as "constraint error" and does not count.
+func versionNotCompared(diagnostics string) bool {
+	return strings.Contains(diagnostics, "version error (")
+}
+
 func unsupportedPackage(imageRef ImageRef, detail string) *ScanError {
 	return &ScanError{
 		Category: ErrCategoryUnsupportedArtifact,

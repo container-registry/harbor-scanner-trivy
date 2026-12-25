@@ -88,11 +88,16 @@ func TestWrapper_Scan_PackageURL(t *testing.T) {
 		purl     string
 		vulnType string
 		report   string // empty when Trivy must not run
+		stderr   string
 		wantErr  string
 	}{
 		{name: "vulnerable package", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: recognized},
 		{name: "one CVE under two spellings", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: repeated},
 		{name: "nothing recognized is not a clean scan", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: `{"SchemaVersion":2}`, wantErr: "did not recognize"},
+		{name: "version Trivy cannot parse", purl: "pkg:npm/lodash@v4.17.4", vulnType: "os,library", report: `{"SchemaVersion":2,"Results":[{"Packages":[{"Name":"lodash"}]}]}`,
+			stderr: `WARN	Version matching error	err="npm version error (v4.17.4): invalid semantic version"`, wantErr: "cannot compare the version"},
+		{name: "advisory range Trivy cannot parse", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: recognized,
+			stderr: `WARN	Version matching error	err="npm constraint error (<x.y): improper constraint"`},
 		{name: "type without advisories", purl: "pkg:nix/openssl@1.0.2", vulnType: "os,library", wantErr: `packages of type "nix" cannot be scanned`},
 		{name: "library scanning turned off", purl: "pkg:npm/lodash@4.17.4", vulnType: "os", wantErr: `packages of type "npm" cannot be scanned`},
 		{name: "no version", purl: "pkg:npm/lodash", vulnType: "os,library", wantErr: "invalid package URL"},
@@ -110,7 +115,7 @@ func TestWrapper_Scan_PackageURL(t *testing.T) {
 				ambassador.On("TempFile", reportsDir, mock.Anything).Return(os.Open(reportPath))
 				ambassador.On("Environ").Return([]string{})
 				ambassador.On("LookPath", "trivy").Return("/usr/local/bin/trivy", nil)
-				ambassador.On("RunCmd", mock.Anything).Return([]byte{}, []byte{}, nil).Run(func(args mock.Arguments) {
+				ambassador.On("RunCmd", mock.Anything).Return([]byte{}, []byte(tc.stderr), nil).Run(func(args mock.Arguments) {
 					cmd := args.Get(0).(*exec.Cmd)
 					require.Equal(t, "sbom", cmd.Args[1])
 					require.Equal(t, sbomPath, cmd.Args[len(cmd.Args)-1])
