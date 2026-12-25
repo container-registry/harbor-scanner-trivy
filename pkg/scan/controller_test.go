@@ -247,6 +247,48 @@ func TestController_Scan(t *testing.T) {
 	}
 }
 
+func TestController_Scan_PackageURL(t *testing.T) {
+	ctx := context.Background()
+	jobKey := job.ScanJobKey{ID: "job:123", MIMEType: api.MimeTypeSecurityVulnerabilityReport}
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+		Artifact: harbor.Artifact{
+			Repository: "library/lodash",
+			Digest:     "sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+			PURL:       "pkg:npm/lodash@4.17.4",
+		},
+		Capabilities: capabilities,
+	}
+
+	store := mock.NewStore()
+	wrapper := trivy.NewMockWrapper()
+	transformer := mock.NewTransformer()
+	mock.ApplyExpectations(t, store,
+		&mock.Expectation{Method: "UpdateStatus", Args: []interface{}{ctx, jobKey, job.Pending, []string(nil)}, ReturnArgs: []interface{}{nil}},
+		&mock.Expectation{Method: "UpdateReport", Args: []interface{}{ctx, jobKey, harbor.ScanReport{}}, ReturnArgs: []interface{}{nil}},
+		&mock.Expectation{Method: "UpdateStatus", Args: []interface{}{ctx, jobKey, job.Finished, []string(nil)}, ReturnArgs: []interface{}{nil}},
+	)
+	mock.ApplyExpectations(t, wrapper, &mock.Expectation{
+		Method: "Scan",
+		Args: []interface{}{ctx, trivy.ImageRef{
+			Name:       "core.harbor.domain:443/library/lodash@" + request.Artifact.Digest,
+			Auth:       trivy.NoAuth{},
+			PackageURL: "pkg:npm/lodash@4.17.4",
+		}, trivy.ScanOption{Format: "json"}},
+		ReturnArgs: []interface{}{trivy.Report{}, nil},
+	})
+	mock.ApplyExpectations(t, transformer, &mock.Expectation{
+		Method:     "Transform",
+		Args:       []interface{}{api.MediaType(""), request, trivy.Report{}},
+		ReturnArgs: []interface{}{harbor.ScanReport{}},
+	})
+
+	assert.NoError(t, NewController(store, wrapper, transformer).Scan(ctx, jobKey, &request))
+	store.AssertExpectations(t)
+	wrapper.AssertExpectations(t)
+	transformer.AssertExpectations(t)
+}
+
 func TestController_ToRegistryAuth(t *testing.T) {
 	testCases := []struct {
 		Name          string

@@ -112,9 +112,10 @@ func (c *controller) scan(ctx context.Context, scanJobKey job.ScanJobKey, req *h
 	}
 
 	ref := trivy.ImageRef{
-		Name:   imageRef,
-		Auth:   auth,
-		NonSSL: nonSSL,
+		Name:       imageRef,
+		Auth:       auth,
+		NonSSL:     nonSSL,
+		PackageURL: req.Artifact.PURL,
 	}
 
 	*stage = "scan"

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/samber/lo"
 	"golang.org/x/xerrors"
 
 	"github.com/container-registry/harbor-scanner-trivy/pkg/etc"
@@ -38,6 +39,8 @@ type ImageRef struct {
 	Name   string
 	Auth   RegistryAuth
 	NonSSL bool
+	// PackageURL, when set, is scanned instead of the image layers.
+	PackageURL string
 }
 
 type ScanOption struct {
@@ -151,7 +154,13 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 	logger := slog.With(slog.String("image_ref", imageRef.Name))
 	logger.Debug("Started scanning")
 
-	target, err := newTarget(ctx, imageRef, w.config, w.ambassador, useSBOMAccessory, w.metrics)
+	var target ScanTarget
+	var err error
+	if imageRef.PackageURL != "" {
+		target, err = newPackageTarget(imageRef, w.config, w.ambassador, opt.Format)
+	} else {
+		target, err = newTarget(ctx, imageRef, w.config, w.ambassador, useSBOMAccessory, w.metrics)
+	}
 	if err != nil {
 		return Report{}, false, xerrors.Errorf("creating scan target: %w", err)
 	}
@@ -239,6 +248,16 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 			Cause:    err,
 		}
 	}
+	if imageRef.PackageURL != "" && opt.Format == FormatJSON && report.PackageCount == 0 {
+		return Report{}, false, unsupportedPackage(imageRef, fmt.Sprintf("Trivy did not recognize the package %q", imageRef.PackageURL))
+	}
+	if imageRef.PackageURL != "" && opt.Format == FormatJSON && versionNotCompared(diagnostics) {
+		return Report{}, false, unsupportedPackage(imageRef, fmt.Sprintf("Trivy cannot compare the version of the package %q", imageRef.PackageURL))
+	}
+	if imageRef.PackageURL != "" {
+		// Advisories can list one CVE under several spellings of the same package.
+		report.Vulnerabilities = lo.UniqBy(report.Vulnerabilities, func(v Vulnerability) string { return v.VulnerabilityID })
+	}
 	return report, target.fromAccessory, nil
 }
 
@@ -263,13 +282,16 @@ func (w *wrapper) parseJSONReport(reportFile io.Reader) (Report, error) {
 	}
 
 	var vulnerabilities []Vulnerability
+	packages := 0
 	for _, scanResult := range scanReport.Results {
 		slog.Debug("Parsing vulnerabilities", slog.String("target", scanResult.Target))
 		vulnerabilities = append(vulnerabilities, scanResult.Vulnerabilities...)
+		packages += len(scanResult.Packages)
 	}
 
 	return Report{
 		Vulnerabilities: vulnerabilities,
+		PackageCount:    packages,
 	}, nil
 }
 

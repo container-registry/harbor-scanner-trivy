@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/samber/lo"
@@ -28,6 +29,7 @@ const (
 	pathVarScanRequestID = "scan_request_id"
 
 	propertyScannerType        = "harbor.scanner-adapter/scanner-type"
+	propertyPURLTypes          = "harbor.scanner-adapter/purl-types"
 	propertyDBUpdatedAt        = "harbor.scanner-adapter/vulnerability-database-updated-at"
 	propertyDBNextUpdateAt     = "harbor.scanner-adapter/vulnerability-database-next-update-at"
 	propertyJavaDBUpdatedAt    = "harbor.scanner-adapter/vulnerability-java-database-updated-at"
@@ -338,6 +340,10 @@ func (h *requestHandler) GetMetadata(res http.ResponseWriter, _ *http.Request) {
 		"env.SCANNER_TRIVY_TIMEOUT":              h.config.Trivy.Timeout.String(),
 		"env.SCANNER_TRIVY_VEX_SOURCE":           h.config.Trivy.VEXSource,
 		"env.SCANNER_TRIVY_SKIP_VEX_REPO_UPDATE": strconv.FormatBool(h.config.Trivy.SkipVEXRepoUpdate),
+	}
+
+	if types := trivy.PackageURLTypes(h.config.Trivy); len(types) > 0 {
+		properties[propertyPURLTypes] = strings.Join(types, ",")
 	}
 
 	vi, err := h.wrapper.GetVersion()
