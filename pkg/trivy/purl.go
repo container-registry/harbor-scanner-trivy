@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/samber/lo"
 	"golang.org/x/xerrors"
 
 	"github.com/container-registry/harbor-scanner-trivy/pkg/etc"
@@ -57,9 +58,9 @@ type cycloneDXComponent struct {
 	PURL string `json:"purl"`
 }
 
-// newPackageTarget describes the package in a one-component SBOM. The registry
-// is not contacted: the package URL is all Trivy needs to match advisories.
-func newPackageTarget(imageRef ImageRef, config etc.Trivy, ambassador ext.Ambassador) (ScanTarget, error) {
+// newPackageTarget describes the package in an SBOM. The registry is not
+// contacted: the package URL is all Trivy needs to match advisories.
+func newPackageTarget(imageRef ImageRef, config etc.Trivy, ambassador ext.Ambassador, format Format) (ScanTarget, error) {
 	purlType, name, err := parsePackageURL(imageRef.PackageURL)
 	if err != nil {
 		return ScanTarget{}, unsupportedPackage(imageRef, err.Error())
@@ -74,11 +75,20 @@ func newPackageTarget(imageRef ImageRef, config etc.Trivy, ambassador ext.Ambass
 	}
 	defer file.Close()
 
+	names := []string{name}
+	if purlType == "pypi" && format == FormatJSON { // a generated SBOM must list the package once
+		names = pypiSpellings(name)
+	}
+	components := make([]cycloneDXComponent, 0, len(names))
+	for _, n := range names {
+		components = append(components, cycloneDXComponent{Type: "library", Name: n, PURL: imageRef.PackageURL})
+	}
+
 	if err = json.NewEncoder(file).Encode(cycloneDX{
 		BOMFormat:   "CycloneDX",
 		SpecVersion: "1.6",
 		Version:     1,
-		Components:  []cycloneDXComponent{{Type: "library", Name: name, PURL: imageRef.PackageURL}},
+		Components:  components,
 	}); err != nil {
 		_ = os.Remove(file.Name())
 		return ScanTarget{}, xerrors.Errorf("write package SBOM: %w", err)
@@ -87,6 +97,32 @@ func newPackageTarget(imageRef ImageRef, config etc.Trivy, ambassador ext.Ambass
 	slog.Debug("Scanning package by its package URL",
 		slog.String("image_ref", imageRef.Name), slog.String("purl", imageRef.PackageURL))
 	return ScanTarget{ref: imageRef, kind: TargetSBOM, filePath: file.Name()}, nil
+}
+
+// pypiSpellings returns the spellings of a PyPI name that Trivy tells apart.
+// PyPI treats "-", "_" and "." as the same character, but Trivy keeps the dot of
+// an advisory such as products.pluggableauthservice and misses the dashed name.
+// A name with too many separators gets its own spelling, all dashes and all dots.
+func pypiSpellings(name string) []string {
+	const maxSeparators = 6 // 64 spellings
+
+	name = strings.ReplaceAll(strings.ToLower(name), "_", "-") // as Trivy does
+	parts := strings.FieldsFunc(name, func(r rune) bool { return strings.ContainsRune("-.", r) })
+	if len(parts) == 0 {
+		return []string{name}
+	}
+	if len(parts)-1 > maxSeparators {
+		return lo.Uniq([]string{name, strings.Join(parts, "-"), strings.Join(parts, ".")})
+	}
+	names := parts[:1:1]
+	for _, part := range parts[1:] {
+		longer := make([]string, 0, 2*len(names))
+		for _, n := range names {
+			longer = append(longer, n+"-"+part, n+"."+part)
+		}
+		names = longer
+	}
+	return names
 }
 
 // parsePackageURL returns the type and the full name, namespace included, of

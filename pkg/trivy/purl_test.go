@@ -42,6 +42,38 @@ func TestParsePackageURL(t *testing.T) {
 	}
 }
 
+func TestPyPISpellings(t *testing.T) {
+	require.Equal(t, []string{"jinja2"}, pypiSpellings("jinja2"))
+	require.Equal(t, []string{"products-cmfplone", "products.cmfplone"}, pypiSpellings("Products.CMFPlone"))
+	require.Equal(t, []string{"a-b-c", "a-b.c", "a.b-c", "a.b.c"}, pypiSpellings("a-b_c"))
+	require.Len(t, pypiSpellings("a-b-c-d-e-f-g"), 64)
+	require.Equal(t, []string{"a-b-c-d-e-f-g-h", "a.b.c.d.e.f.g.h"}, pypiSpellings("a-b-c-d-e-f-g-h"))
+	require.Equal(t, []string{"a.b-c-d-e-f-g-h", "a-b-c-d-e-f-g-h", "a.b.c.d.e.f.g.h"}, pypiSpellings("A.b_c-d-e-f-g-h"))
+	require.Equal(t, []string{"-"}, pypiSpellings("-"))
+}
+
+func TestNewPackageTarget_Components(t *testing.T) {
+	const purl = "pkg:pypi/oslo-middleware@3.0"
+	dashed := cycloneDXComponent{Type: "library", Name: "oslo-middleware", PURL: purl}
+	dotted := cycloneDXComponent{Type: "library", Name: "oslo.middleware", PURL: purl}
+
+	for format, want := range map[Format][]cycloneDXComponent{
+		FormatJSON:      {dashed, dotted},
+		FormatCycloneDX: {dashed},
+		FormatSPDX:      {dashed},
+	} {
+		t.Run(string(format), func(t *testing.T) {
+			target, err := newPackageTarget(ImageRef{PackageURL: purl}, etc.Trivy{CacheDir: t.TempDir(), VulnType: "library"}, ext.DefaultAmbassador, format)
+			require.NoError(t, err)
+			body, err := os.ReadFile(target.filePath)
+			require.NoError(t, err)
+			var sbom cycloneDX
+			require.NoError(t, json.Unmarshal(body, &sbom))
+			require.Equal(t, want, sbom.Components)
+		})
+	}
+}
+
 func TestPackageURLTypes(t *testing.T) {
 	require.Contains(t, PackageURLTypes(etc.Trivy{VulnType: "os,library"}), "npm")
 	require.Empty(t, PackageURLTypes(etc.Trivy{VulnType: "os"}))
@@ -49,6 +81,7 @@ func TestPackageURLTypes(t *testing.T) {
 
 func TestWrapper_Scan_PackageURL(t *testing.T) {
 	const recognized = `{"SchemaVersion":2,"Results":[{"Target":"Node.js","Packages":[{"Name":"lodash"}],"Vulnerabilities":[{"VulnerabilityID":"CVE-2019-10744"}]}]}`
+	const repeated = `{"SchemaVersion":2,"Results":[{"Target":"Node.js","Packages":[{"Name":"lodash"}],"Vulnerabilities":[{"VulnerabilityID":"CVE-2019-10744"},{"VulnerabilityID":"CVE-2019-10744"}]}]}`
 
 	for _, tc := range []struct {
 		name     string
@@ -58,6 +91,7 @@ func TestWrapper_Scan_PackageURL(t *testing.T) {
 		wantErr  string
 	}{
 		{name: "vulnerable package", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: recognized},
+		{name: "one CVE under two spellings", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: repeated},
 		{name: "nothing recognized is not a clean scan", purl: "pkg:npm/lodash@4.17.4", vulnType: "os,library", report: `{"SchemaVersion":2}`, wantErr: "did not recognize"},
 		{name: "type without advisories", purl: "pkg:nix/openssl@1.0.2", vulnType: "os,library", wantErr: `packages of type "nix" cannot be scanned`},
 		{name: "library scanning turned off", purl: "pkg:npm/lodash@4.17.4", vulnType: "os", wantErr: `packages of type "npm" cannot be scanned`},
@@ -101,6 +135,7 @@ func TestWrapper_Scan_PackageURL(t *testing.T) {
 
 			if tc.wantErr == "" {
 				require.NoError(t, err)
+				require.Len(t, report.Vulnerabilities, 1)
 				require.Equal(t, "CVE-2019-10744", report.Vulnerabilities[0].VulnerabilityID)
 			} else {
 				var scanErr *ScanError
