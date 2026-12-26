@@ -310,7 +310,11 @@ func (w *wrapper) prepareScanCmd(ctx context.Context, target ScanTarget, outputF
 	}
 
 	if target.kind == TargetImage {
-		args = append(args, "--scanners", w.config.Scanners)
+		// With a vulnerability scanner enabled, Trivy drops the packages of an
+		// OS it has no vulnerability data for, so an SBOM would lack them.
+		if opt.Format == FormatJSON {
+			args = append(args, "--scanners", w.config.Scanners)
+		}
 		// Image flags are rejected by the sbom subcommand.
 		if w.config.ImageSrc != "" {
 			args = append(args, "--image-src", w.config.ImageSrc)
