@@ -230,7 +230,7 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 		slog.String("std_err", w.redactCacheCredentials(diagnostics)),
 	)
 
-	report, err := w.parseReport(opt.Format, reportFile)
+	report, gap, err := w.parseReport(opt.Format, reportFile)
 	if err != nil {
 		return Report{}, target.fromAccessory, &ScanError{
 			Category: ErrCategoryReportParse,
@@ -239,27 +239,48 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 			Cause:    err,
 		}
 	}
+	if gap != "" && w.scansOSPackages() {
+		logger.Warn("OS packages were not checked for vulnerabilities", slog.String("reason", gap))
+	}
 	return report, target.fromAccessory, nil
 }
 
-func (w *wrapper) parseReport(format Format, reportFile io.Reader) (Report, error) {
+// scansOSPackages reports whether the configuration asks Trivy to match OS
+// packages against vulnerabilities.
+func (w *wrapper) scansOSPackages() bool {
+	return listContains(w.config.VulnType, "os") && listContains(w.config.Scanners, "vuln")
+}
+
+func listContains(list, item string) bool {
+	for _, s := range strings.Split(list, ",") {
+		if strings.TrimSpace(s) == item {
+			return true
+		}
+	}
+	return false
+}
+
+// parseReport also returns why a vulnerability report covers no OS packages,
+// or an empty string when it covers them.
+func (w *wrapper) parseReport(format Format, reportFile io.Reader) (Report, string, error) {
 	switch format {
 	case FormatJSON:
 		return w.parseJSONReport(reportFile)
 	case FormatSPDX, FormatCycloneDX:
-		return w.parseSBOM(reportFile)
+		report, err := w.parseSBOM(reportFile)
+		return report, "", err
 	}
-	return Report{}, xerrors.Errorf("unsupported format %s", format)
+	return Report{}, "", xerrors.Errorf("unsupported format %s", format)
 }
 
-func (w *wrapper) parseJSONReport(reportFile io.Reader) (Report, error) {
+func (w *wrapper) parseJSONReport(reportFile io.Reader) (Report, string, error) {
 	var scanReport ScanReport
 	if err := json.NewDecoder(reportFile).Decode(&scanReport); err != nil {
-		return Report{}, xerrors.Errorf("report json decode error: %w", err)
+		return Report{}, "", xerrors.Errorf("report json decode error: %w", err)
 	}
 
 	if scanReport.SchemaVersion != SchemaVersion {
-		return Report{}, xerrors.Errorf("unsupported schema %d, expected %d", scanReport.SchemaVersion, SchemaVersion)
+		return Report{}, "", xerrors.Errorf("unsupported schema %d, expected %d", scanReport.SchemaVersion, SchemaVersion)
 	}
 
 	var vulnerabilities []Vulnerability
@@ -270,7 +291,7 @@ func (w *wrapper) parseJSONReport(reportFile io.Reader) (Report, error) {
 
 	return Report{
 		Vulnerabilities: vulnerabilities,
-	}, nil
+	}, scanReport.osPackagesGap(), nil
 }
 
 func (w *wrapper) parseSBOM(reportFile io.Reader) (Report, error) {
@@ -307,6 +328,12 @@ func (w *wrapper) prepareScanCmd(ctx context.Context, target ScanTarget, outputF
 		w.config.CacheDir,
 		"--timeout",
 		w.config.Timeout.String(),
+	}
+
+	// osPackagesGap counts the packages. TRIVY_LIST_ALL_PKGS or a Trivy
+	// configuration file could turn the package list off.
+	if opt.Format == FormatJSON && w.scansOSPackages() {
+		args = append(args, "--list-all-pkgs")
 	}
 
 	if target.kind == TargetImage {

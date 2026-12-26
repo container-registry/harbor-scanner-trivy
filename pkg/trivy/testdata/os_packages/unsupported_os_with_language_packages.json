@@ -1,0 +1,28 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ArtifactName": "quay.io/centos/centos@sha256:2baaff886e3c1f6fff2c523891130af79558eb7454fcf4a319dd5b5923921a9b",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "OS": {
+      "Family": "centos-stream",
+      "Name": "10"
+    }
+  },
+  "Results": [
+    {
+      "Target": "Python",
+      "Class": "lang-pkgs",
+      "Type": "python-pkg",
+      "Packages": [
+        {
+          "ID": null,
+          "Name": "rpm",
+          "Version": "4.19.1.1"
+        }
+      ]
+    }
+  ]
+}

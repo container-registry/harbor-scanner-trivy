@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ArtifactName": "registry.fedoraproject.org/fedora@sha256:1ace973b468d2a1c986dfe3d29ae1525937af78b13877e45028a5aa955044bcf",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "OS": {
+      "Family": "fedora",
+      "Name": "43"
+    }
+  }
+}

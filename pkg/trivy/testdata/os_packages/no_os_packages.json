@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ArtifactName": "static-debian12-without-dpkg.tar",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "OS": {
+      "Family": "debian",
+      "Name": "12.15"
+    }
+  },
+  "Results": [
+    {
+      "Target": "static-debian12-without-dpkg.tar (debian 12.15)",
+      "Class": "os-pkgs",
+      "Type": "debian"
+    }
+  ]
+}
