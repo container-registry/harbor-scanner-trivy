@@ -62,6 +62,7 @@ jobs:
             ^versions\.env$
             ^Taskfile\.yml$
             ^trivy-cve-overrides\.txt$
+            ^patches/trivy/.*\.patch$
             ^\.github/workflows/pr-image\.yml$
             ^\.github/workflows/publish-image\.yml$
             ^\.github/actions/setup/

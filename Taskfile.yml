@@ -119,14 +119,26 @@ tasks:
         sh: >-
           awk '{sub(/#.*/, "")} NF {$1 = $1; print}'
           {{.ROOT_DIR}}/trivy-cve-overrides.txt | sort | tr '\n' '|' | sed 's/|$//'
+      # `<name>:<checksum>` of every patch in patches/trivy, the cache key for
+      # the patches in status: below. Empty when there are none.
+      TRIVY_PATCHES:
+        sh: |
+          for patch in "{{.ROOT_DIR}}"/patches/trivy/*.patch; do
+            [ -e "$patch" ] || continue
+            echo "$(basename "$patch" .patch):$(git hash-object --no-filters "$patch")"
+          done | tr '\n' ' ' | sed 's/ $//'
+      # Build metadata naming the patches, e.g. +patched.hardlinks. Semver
+      # ignores it when comparing versions.
+      TRIVY_PATCH_SUFFIX: '{{range $i, $p := splitList " " .TRIVY_PATCHES}}{{if $p}}{{if eq $i 0}}+patched{{end}}.{{index (splitList ":" $p) 0}}{{end}}{{end}}'
     # Unlike the adapter binary, the trivy build is fully determined by the
-    # pinned version and the override list, so stamping both makes local
-    # rebuilds no-ops while still rebuilding when either changes.
+    # pinned version, the override list and the patches, so stamping them makes
+    # local rebuilds no-ops while still rebuilding when one of them changes.
     status:
       - test -x bin/{{.PLATFORM}}/trivy
       - test "$(cat bin/{{.PLATFORM}}/.trivy-version 2>/dev/null)" = "{{.TRIVY_BASE_IMAGE_VERSION}}"
       - test -s bin/{{.PLATFORM}}/.trivy-commit
       - test "$(cat bin/{{.PLATFORM}}/.trivy-overrides 2>/dev/null)" = "{{.CVE_OVERRIDES}}"
+      - test "$(cat bin/{{.PLATFORM}}/.trivy-patches 2>/dev/null)" = "{{.TRIVY_PATCHES}}"
     cmds:
       - cmd: mkdir -p bin/{{.PLATFORM}}
         silent: true
@@ -138,6 +150,17 @@ tasks:
         trap 'rm -rf "$TRIVY_DIR"' EXIT
         git clone --branch v{{.TRIVY_BASE_IMAGE_VERSION}} --depth 1 https://github.com/aquasecurity/trivy.git "$TRIVY_DIR"
         cd "$TRIVY_DIR"
+        # A patch that does not apply ends the build, so a Trivy bump cannot
+        # drop it unnoticed.
+        for patch in "{{.ROOT_DIR}}"/patches/trivy/*.patch; do
+          [ -e "$patch" ] || continue
+          if ! git apply --check "$patch"; then
+            echo "Trivy patch: $(basename "$patch") does not apply to trivy v{{.TRIVY_BASE_IMAGE_VERSION}} - update it, or delete it if this version contains the change (see patches/trivy/README.md)" >&2
+            exit 1
+          fi
+          git apply "$patch"
+          echo "  applied $(basename "$patch")"
+        done
         # setup-go exports GOTOOLCHAIN=local with our go.mod's Go, which can be
         # older than the go directive of the trivy tag; let the clone fetch its own.
         export GOTOOLCHAIN=auto
@@ -198,12 +221,15 @@ tasks:
           echo "  override $module: $audited -> $selected (requires $required)"
         done < "$TRIVY_DIR/.cve-overrides"
         GOEXPERIMENT=jsonv2 CGO_ENABLED=0 GOOS={{.GOOS}} GOARCH={{.GOARCH}} go build -trimpath \
-          -ldflags "-s -w -extldflags '-static' -X github.com/aquasecurity/trivy/pkg/version/app.ver={{.TRIVY_BASE_IMAGE_VERSION}}" \
+          -ldflags "-s -w -extldflags '-static' -X github.com/aquasecurity/trivy/pkg/version/app.ver={{.TRIVY_BASE_IMAGE_VERSION}}{{.TRIVY_PATCH_SUFFIX}}" \
           -o "{{.ROOT_DIR}}/bin/{{.PLATFORM}}/trivy" ./cmd/trivy
-        git rev-parse --short=8 HEAD > "{{.ROOT_DIR}}/bin/{{.PLATFORM}}/.trivy-commit"
+        # The suffix reaches Harbor as part of the scanner version (Dockerfile).
+        echo "$(git rev-parse --short=8 HEAD){{.TRIVY_PATCH_SUFFIX}}" > "{{.ROOT_DIR}}/bin/{{.PLATFORM}}/.trivy-commit"
       - cmd: echo "{{.TRIVY_BASE_IMAGE_VERSION}}" > bin/{{.PLATFORM}}/.trivy-version
         silent: true
       - cmd: echo "{{.CVE_OVERRIDES}}" > bin/{{.PLATFORM}}/.trivy-overrides
+        silent: true
+      - cmd: echo "{{.TRIVY_PATCHES}}" > bin/{{.PLATFORM}}/.trivy-patches
         silent: true
 
   dist:binaries:
