@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -253,6 +254,51 @@ func TestComponent(t *testing.T) {
 		assertTrivyScanner(t, report.Scanner)
 		assert.Equal(t, api.MediaTypeSPDX, report.MediaType)
 		assert.NotEmpty(t, report.SBOM)
+	})
+
+	// An unpatched Trivy skips hard links and finds neither the OS nor the package.
+	t.Run("find OS packages behind hard links", func(t *testing.T) {
+		img, err := docker.HardLinkImage()
+		require.NoError(t, err)
+		hardLinkDigest, err := docker.PushImage(img, "hardlinks:test", config)
+		require.NoError(t, err)
+
+		c := scanner.NewClient(adapterURL)
+		resp, err := c.RequestScan(harbor.ScanRequest{
+			Registry: harbor.Registry{
+				URL:           registryInternalURL,
+				Authorization: config.GetBasicAuthorization(),
+			},
+			Artifact: harbor.Artifact{Repository: "hardlinks", Digest: hardLinkDigest.String()},
+			Capabilities: []harbor.Capability{
+				{
+					Type:              harbor.CapabilityTypeSBOM,
+					ProducesMIMETypes: []api.MIMEType{api.MimeTypeSecuritySBOMReport},
+					Parameters: &harbor.CapabilityAttributes{
+						SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+		report, err := c.GetScanReport(resp.ID, api.MimeTypeSecuritySBOMReport.String(), string(api.MediaTypeSPDX))
+		require.NoError(t, err)
+
+		data, err := json.Marshal(report.SBOM)
+		require.NoError(t, err)
+		var sbom struct {
+			Packages []struct {
+				Name    string `json:"name"`
+				Version string `json:"versionInfo"`
+			} `json:"packages"`
+		}
+		require.NoError(t, json.Unmarshal(data, &sbom))
+		var got []string
+		for _, p := range sbom.Packages {
+			got = append(got, p.Name+" "+p.Version)
+		}
+		assert.Contains(t, got, "debian 12.4")
+		assert.Contains(t, got, "foo 1.2.3-1")
 	})
 
 	if t.Failed() {
