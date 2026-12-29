@@ -29,7 +29,8 @@
 Tool and base-image version pins live in [`versions.env`](versions.env). The dependency
 versions forced onto the Trivy CLI we build from source live in
 [`trivy-cve-overrides.txt`](trivy-cve-overrides.txt), which documents how to re-check them.
-Source patches for that Trivy build live in [`patches/trivy`](patches/trivy/README.md).
+Source patches for that Trivy build live in [`patches/trivy`](patches/trivy/README.md),
+which also says when to drop one.
 Run `task --list` to see all available tasks and `task info` for the build configuration.
 
 ## Build

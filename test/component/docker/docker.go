@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/opencontainers/go-digest"
 )
@@ -24,6 +25,32 @@ type RegistryConfig struct {
 
 func (c RegistryConfig) GetBasicAuthorization() string {
 	return fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", c.Username, c.Password))))
+}
+
+func (c RegistryConfig) remoteOptions() []remote.Option {
+	// The test registry uses a self-signed certificate.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	return []remote.Option{
+		remote.WithAuth(&authn.Basic{Username: c.Username, Password: c.Password}),
+		remote.WithTransport(transport),
+	}
+}
+
+// PushImage pushes img to the given registry as imageRef and returns its digest.
+func PushImage(img v1.Image, imageRef string, dest RegistryConfig) (digest.Digest, error) {
+	dst, err := name.ParseReference(fmt.Sprintf("%s/%s", dest.URL.Host, imageRef))
+	if err != nil {
+		return "", err
+	}
+	if err := remote.Write(dst, img, dest.remoteOptions()...); err != nil {
+		return "", err
+	}
+	d, err := img.Digest()
+	if err != nil {
+		return "", err
+	}
+	return digest.Digest(d.String()), nil
 }
 
 // ReplicateImage copies the given imageRef from its source registry to the
@@ -43,13 +70,7 @@ func ReplicateImage(imageRef string, dest RegistryConfig) (digest.Digest, error)
 		return "", err
 	}
 
-	// The test registry uses a self-signed certificate.
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	opts := []remote.Option{
-		remote.WithAuth(&authn.Basic{Username: dest.Username, Password: dest.Password}),
-		remote.WithTransport(transport),
-	}
+	opts := dest.remoteOptions()
 
 	desc, err := remote.Get(src)
 	if err != nil {

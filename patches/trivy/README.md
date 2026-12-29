@@ -20,9 +20,15 @@ A patched Trivy reports the file names of its patches as build metadata, for exa
 `0.77.0+patched.hardlinks`. Harbor shows `0.77.0 (4443afac+patched.hardlinks)` as the scanner
 version. File names may therefore contain only letters, digits and hyphens before `.patch`.
 
-## When a patch does not apply to a new Trivy version
+## When to drop a patch
 
-- If the new tag contains the change, delete the patch file and its row above. The build needs no
-  other edit. Remove the matching section of the main README too.
-- Otherwise apply it to a clone of the new tag, resolve the conflicts, and replace the file with the
-  output of `git diff`. Keep the header.
+Drop a patch when the pinned Trivy contains the change. To check, move the patch file out of this
+folder, build with the new tag and run `task test:component`. For `hardlinks.patch`, the test
+"find OS packages behind hard links" must pass without the patch. Then delete the patch file, its
+row above and the matching section of the main README. The build needs no other edit.
+
+A patch that no longer applies proves nothing by itself: the code around it may have changed, or
+upstream may have solved the problem in another way. Run the check above first.
+
+If the new tag does not contain the change, keep the patch: apply it to a clone of the new tag,
+resolve the conflicts, and replace the file with the output of `git diff`. Keep the header.
