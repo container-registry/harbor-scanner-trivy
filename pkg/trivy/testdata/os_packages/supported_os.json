@@ -1,0 +1,36 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ArtifactName": "docker.io/library/debian@sha256:33fc44453a598baa52b37ff6508fda79efcf6a2accca7c211eb59251ced5c300",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "OS": {
+      "Family": "debian",
+      "Name": "12.15"
+    }
+  },
+  "Results": [
+    {
+      "Target": "docker.io/library/debian@sha256:33fc44453a598baa52b37ff6508fda79efcf6a2accca7c211eb59251ced5c300 (debian 12.15)",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Packages": [
+        {
+          "ID": "adduser@3.134",
+          "Name": "adduser",
+          "Version": "3.134"
+        }
+      ],
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2011-3374",
+          "PkgName": "apt",
+          "InstalledVersion": "2.6.2",
+          "Severity": "LOW"
+        }
+      ]
+    }
+  ]
+}

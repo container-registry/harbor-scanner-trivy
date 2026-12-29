@@ -265,6 +265,7 @@ func TestWrapper_Scan(t *testing.T) {
 				cacheDir,
 				"--timeout",
 				"5m0s",
+				"--list-all-pkgs",
 				"--scanners",
 				"vuln",
 				"--ignore-unfixed",
