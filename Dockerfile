@@ -35,7 +35,8 @@ COPY bin/linux-${TARGETARCH}/trivy /usr/local/bin/trivy
 RUN chown -R scanner:scanner /home/scanner /usr/local/bin/trivy
 
 # Read by GetScannerMetadata() and surfaced as Scanner.Version in the Harbor
-# UI; the commit suffix pins the exact source the trivy binary was built from.
+# UI; the commit suffix pins the exact source the trivy binary was built from,
+# and names the patches from patches/trivy that were applied to it.
 ENV TRIVY_VERSION="${TRIVY_VERSION} (${TRIVY_COMMIT})"
 
 # Same CA directories as the Harbor images. A set SSL_CERT_DIR replaces Go's

@@ -73,7 +73,7 @@ Compared with the adapter bundled in Harbor:
 | | Upstream | This fork |
 |---|---|---|
 | Published image | `goharbor/trivy-adapter-photon` (Photon OS, built in Harbor's release) | `8gears.container-registry.com/8gcr/harbor-scanner-trivy` (Alpine, via `aquasec/trivy`) |
-| Trivy binary | Prebuilt, from the base image | Compiled from source at the pinned version |
+| Trivy binary | Prebuilt, from the base image | Compiled from source at the pinned version, with the [patches](patches/trivy/README.md) in this repository |
 | Releases | With Harbor | Independent, follow Trivy releases |
 | Image signing | — | cosign keyless + SPDX SBOM attestation |
 | Release assets | None (image ships with Harbor) | Image, Helm chart, adapter + Trivy binaries, checksums |
@@ -234,6 +234,22 @@ the Harbor images. The adapter and the Trivy CLI it runs are Go programs, so bot
 directories on top of the public bundle: mount a private CA into `/etc/harbor/ca`, or keep the goharbor chart's
 `caBundleSecretName` mount at `/harbor_cust_cert`. Go does not read subdirectories and reads the certificates once per
 process. Setting `SSL_CERT_DIR` in the deployment replaces this list, as the chart's `extraCA` does.
+
+### ostree-based images
+
+In images such as Fedora bootc, CentOS Stream bootc and AlmaLinux bootc, the os-release file and the rpm database are
+hard links, which Trivy skips. The Trivy in this image carries a [patch](patches/trivy/README.md) that reads them, so
+the operating system and its packages are found.
+
+- **Cost:** layers with such links are downloaded twice, about a quarter more data for these images. After the upgrade
+  that brings the patch, every cached layer of every image is analyzed once more.
+- **Not resolved:** a hard link whose target is in another layer or is a symbolic link.
+- **Fedora and CentOS Stream:** Trivy has no vulnerability data for them, so there are still no OS findings. Their
+  packages appear in the SBOM.
+- **Python packages installed by rpm** can appear a second time as Python packages, with findings of their own.
+
+The scanner version in Harbor names the patch, for example `0.77.0 (4443afac+patched.hardlinks)`. The patch is removed
+once the pinned Trivy version contains the change.
 
 ### Scaling scan throughput
 

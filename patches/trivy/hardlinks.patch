@@ -1,0 +1,550 @@
+Read hard-linked files in container image layers.
+
+A hard link in a layer has no content of its own, and Trivy skips it. In
+ostree-based images the os-release file and the rpm database are hard links, so
+Trivy finds neither the operating system nor its packages. This change notes the
+hard links an analyzer needs and reads such a layer a second time to get the
+content of their targets.
+
+Made for: github.com/aquasecurity/trivy, tag v0.77.0
+Written on: main at b2f6600b80d2763e67901dc84b5a028efc8f6d65
+License: Apache-2.0, like Trivy
+
+diff --git a/pkg/fanal/analyzer/analyzer.go b/pkg/fanal/analyzer/analyzer.go
+index 10c76ce..e800498 100644
+--- a/pkg/fanal/analyzer/analyzer.go
++++ b/pkg/fanal/analyzer/analyzer.go
+@@ -540,6 +540,20 @@ func (ag AnalyzerGroup) AnalyzeFile(ctx context.Context, eg *errgroup.Group, lim
+ 	return nil
+ }
+ 
++// RequiredAnalyzers returns a list of analyzer types, including post-analyzers, that require the given file.
++func (ag AnalyzerGroup) RequiredAnalyzers(filePath string, info os.FileInfo) []Type {
++	if info.IsDir() {
++		return nil
++	}
++	var analyzerTypes []Type
++	for _, a := range ag.analyzers {
++		if ag.filePatterns[a.Type()].Match(filePath) || a.Required(filePath, info) {
++			analyzerTypes = append(analyzerTypes, a.Type())
++		}
++	}
++	return append(analyzerTypes, ag.RequiredPostAnalyzers(filePath, info)...)
++}
++
+ // RequiredPostAnalyzers returns a list of analyzer types that require the given file.
+ func (ag AnalyzerGroup) RequiredPostAnalyzers(filePath string, info os.FileInfo) []Type {
+ 	if info.IsDir() {
+diff --git a/pkg/fanal/artifact/image/hardlink_test.go b/pkg/fanal/artifact/image/hardlink_test.go
+new file mode 100644
+index 0000000..6abfc1b
+--- /dev/null
++++ b/pkg/fanal/artifact/image/hardlink_test.go
+@@ -0,0 +1,171 @@
++package image_test
++
++import (
++	"archive/tar"
++	"bytes"
++	"io"
++	"testing"
++
++	v1 "github.com/google/go-containerregistry/pkg/v1"
++	"github.com/google/go-containerregistry/pkg/v1/empty"
++	"github.com/google/go-containerregistry/pkg/v1/mutate"
++	"github.com/google/go-containerregistry/pkg/v1/tarball"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++
++	"github.com/aquasecurity/trivy/pkg/cache"
++	"github.com/aquasecurity/trivy/pkg/fanal/artifact"
++	image2 "github.com/aquasecurity/trivy/pkg/fanal/artifact/image"
++	"github.com/aquasecurity/trivy/pkg/fanal/types"
++	"github.com/aquasecurity/trivy/pkg/fanal/walker"
++)
++
++const (
++	debianVersionObject = "sysroot/ostree/repo/objects/06/7d88.file"
++	dpkgStatusObject    = "sysroot/ostree/repo/objects/be/3b2b.file"
++	composerLockObject  = "sysroot/ostree/repo/objects/c0/composer.lock"
++
++	dpkgStatus   = "Package: foo\nStatus: install ok installed\nVersion: 1.2.3-1\nArchitecture: amd64\n\n"
++	composerLock = `{"packages": [{"name": "guzzlehttp/guzzle", "version": "7.4.4"}]}`
++)
++
++// countingLayer counts how many times the layer content is read.
++type countingLayer struct {
++	v1.Layer
++	reads *int
++}
++
++func (l *countingLayer) Uncompressed() (io.ReadCloser, error) {
++	*l.reads++
++	return l.Layer.Uncompressed()
++}
++
++type countingImage struct {
++	v1.Image
++	reads *int
++}
++
++func (i countingImage) LayerByDiffID(h v1.Hash) (v1.Layer, error) {
++	l, err := i.Image.LayerByDiffID(h)
++	return &countingLayer{Layer: l, reads: i.reads}, err
++}
++
++func layerFromHeaders(t *testing.T, headers []tar.Header, contents map[string]string) v1.Layer {
++	t.Helper()
++	var buf bytes.Buffer
++	tw := tar.NewWriter(&buf)
++	for _, hdr := range headers {
++		content := contents[hdr.Name]
++		hdr.Mode = 0o644
++		hdr.Size = int64(len(content))
++		require.NoError(t, tw.WriteHeader(&hdr))
++		_, err := tw.Write([]byte(content))
++		require.NoError(t, err)
++	}
++	require.NoError(t, tw.Close())
++
++	layer, err := tarball.LayerFromOpener(func() (io.ReadCloser, error) {
++		return io.NopCloser(bytes.NewReader(buf.Bytes())), nil
++	})
++	require.NoError(t, err)
++	return layer
++}
++
++func TestArtifact_InspectHardLink(t *testing.T) {
++	contents := map[string]string{
++		debianVersionObject: "12.4\n",
++		dpkgStatusObject:    dpkgStatus,
++		composerLockObject:  composerLock,
++	}
++	debian := types.OS{Family: types.Debian, Name: "12.4"}
++
++	tests := []struct {
++		name      string
++		option    walker.Option
++		headers   []tar.Header
++		wantOS    types.OS
++		wantPkgs  []string // paths of the package databases
++		wantApps  []string // paths of the lock files
++		wantReads int
++	}{
++		{
++			name: "only the links are required",
++			headers: []tar.Header{
++				{Name: debianVersionObject, Typeflag: tar.TypeReg},
++				{Name: "etc/debian_version", Typeflag: tar.TypeLink, Linkname: debianVersionObject},
++				{Name: dpkgStatusObject, Typeflag: tar.TypeReg},
++				{Name: "var/lib/dpkg/status", Typeflag: tar.TypeLink, Linkname: dpkgStatusObject},
++			},
++			wantOS:    debian,
++			wantPkgs:  []string{"var/lib/dpkg/status"},
++			wantReads: 2,
++		},
++		{
++			name:   "the target is in a skipped directory",
++			option: walker.Option{SkipDirs: []string{"sysroot/ostree"}},
++			headers: []tar.Header{
++				{Name: "sysroot/ostree/", Typeflag: tar.TypeDir},
++				{Name: debianVersionObject, Typeflag: tar.TypeReg},
++				{Name: "etc/debian_version", Typeflag: tar.TypeLink, Linkname: debianVersionObject},
++			},
++			wantOS:    debian,
++			wantReads: 2,
++		},
++		{
++			name: "the target is required by the same analyzer",
++			headers: []tar.Header{
++				{Name: composerLockObject, Typeflag: tar.TypeReg},
++				{Name: "app/composer.lock", Typeflag: tar.TypeLink, Linkname: composerLockObject},
++			},
++			wantApps:  []string{composerLockObject},
++			wantReads: 1,
++		},
++		{
++			name: "the link is not required",
++			headers: []tar.Header{
++				{Name: debianVersionObject, Typeflag: tar.TypeReg},
++				{Name: "usr/share/foo.png", Typeflag: tar.TypeLink, Linkname: debianVersionObject},
++			},
++			wantReads: 1,
++		},
++		{
++			name: "the target is not in the layer",
++			headers: []tar.Header{
++				{Name: "etc/debian_version", Typeflag: tar.TypeLink, Linkname: debianVersionObject},
++			},
++			wantReads: 2,
++		},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			img, err := mutate.AppendLayers(empty.Image, layerFromHeaders(t, tt.headers, contents))
++			require.NoError(t, err)
++
++			var reads int
++			c := cache.NewMemoryCache()
++			a, err := image2.NewArtifact(&fakeImage{Image: countingImage{Image: img, reads: &reads}}, c, artifact.Option{
++				WalkerOption: tt.option,
++			})
++			require.NoError(t, err)
++
++			ref, err := a.Inspect(t.Context())
++			require.NoError(t, err)
++			require.Len(t, ref.BlobIDs, 1)
++
++			blob, err := c.GetBlob(t.Context(), ref.BlobIDs[0])
++			require.NoError(t, err)
++
++			var gotPkgs, gotApps []string
++			for _, p := range blob.PackageInfos {
++				gotPkgs = append(gotPkgs, p.FilePath)
++			}
++			for _, app := range blob.Applications {
++				gotApps = append(gotApps, app.FilePath)
++			}
++			assert.Equal(t, tt.wantOS, blob.OS)
++			assert.Equal(t, tt.wantPkgs, gotPkgs)
++			assert.Equal(t, tt.wantApps, gotApps)
++			assert.Equal(t, tt.wantReads, reads)
++		})
++	}
++}
+diff --git a/pkg/fanal/artifact/image/image.go b/pkg/fanal/artifact/image/image.go
+index f144900..a24c8c1 100644
+--- a/pkg/fanal/artifact/image/image.go
++++ b/pkg/fanal/artifact/image/image.go
+@@ -6,6 +6,7 @@ import (
+ 	"fmt"
+ 	"io"
+ 	"os"
++	"path"
+ 	"path/filepath"
+ 	"reflect"
+ 	"slices"
+@@ -34,7 +35,7 @@ import (
+ 	xslices "github.com/aquasecurity/trivy/pkg/x/slices"
+ )
+ 
+-const artifactVersion = 1
++const artifactVersion = 2
+ 
+ type Artifact struct {
+ 	logger         *log.Logger
+@@ -464,14 +465,13 @@ func (a Artifact) inspectLayer(ctx context.Context, layer types.Layer, disabled
+ 	}
+ 	defer composite.Cleanup()
+ 
+-	// Walk a tar layer
+-	opqDirs, whFiles, walkErr := a.walker.Walk(cr, func(filePath string, info os.FileInfo, opener analyzer.Opener) error {
++	analyzeFile := func(filePath string, info os.FileInfo, opener analyzer.Opener, disabled []analyzer.Type) error {
+ 		if err := a.analyzer.AnalyzeFile(egCtx, eg, limit, result, "", filePath, info, opener, disabled, opts); err != nil {
+ 			return xerrors.Errorf("failed to analyze %s: %w", filePath, err)
+ 		}
+ 
+ 		// Skip post analysis if the file is not required
+-		analyzerTypes := a.analyzer.RequiredPostAnalyzers(filePath, info)
++		analyzerTypes := lo.Without(a.analyzer.RequiredPostAnalyzers(filePath, info), disabled...)
+ 		if len(analyzerTypes) == 0 {
+ 			return nil
+ 		}
+@@ -486,8 +486,31 @@ func (a Artifact) inspectLayer(ctx context.Context, layer types.Layer, disabled
+ 		}
+ 
+ 		return nil
++	}
++
++	// Hard links to analyze, grouped by the path of their target
++	links := make(map[string][]string)
++
++	// Walk a tar layer
++	opqDirs, whFiles, walkErr := a.walker.Walk(cr, func(filePath string, info os.FileInfo, opener analyzer.Opener) error {
++		return analyzeFile(filePath, info, opener, disabled)
++	}, func(filePath, target string, info os.FileInfo) {
++		analyzed := a.analyzer.RequiredAnalyzers(target, renamedFileInfo{info, target})
++		if len(lo.Without(a.analyzer.RequiredAnalyzers(filePath, info), slices.Concat(disabled, analyzed)...)) > 0 {
++			links[target] = append(links[target], filePath)
++		}
+ 	})
+ 
++	// The content of a hard link is stored under the path of its target.
++	// Read the layer again only when an analyzer requires the link but not the target.
++	if walkErr == nil && len(links) > 0 {
++		walkErr = a.walkLinks(layer.DiffID, links, func(filePath, target string, info os.FileInfo, opener analyzer.Opener) error {
++			// The analyzers that require the target have already analyzed the content.
++			analyzed := a.analyzer.RequiredAnalyzers(target, info)
++			return analyzeFile(filePath, renamedFileInfo{info, filePath}, opener, slices.Concat(disabled, analyzed))
++		})
++	}
++
+ 	// errgroup cancels egCtx when an analysis goroutine fails, so the walk above can
+ 	// fail with context.Canceled and mask the real cause (e.g. a remote 429).
+ 	// Surface eg.Wait()'s error first; fall back to the walk error only when the group is clean.
+@@ -540,6 +563,37 @@ func (a Artifact) inspectLayer(ctx context.Context, layer types.Layer, disabled
+ 	return blobInfo, nil
+ }
+ 
++// walkLinks reads the layer again and calls analyzeFn for each hard link with the content of its target.
++func (a Artifact) walkLinks(diffID string, links map[string][]string,
++	analyzeFn func(filePath, target string, info os.FileInfo, opener analyzer.Opener) error) error {
++	a.logger.Debug("Reading the layer again to resolve hard links", log.String("diff_id", diffID), log.Int("targets", len(links)))
++
++	_, rc, err := a.uncompressedLayer(diffID)
++	if err != nil {
++		return xerrors.Errorf("unable to get uncompressed layer %s: %w", diffID, err)
++	}
++	defer rc.Close()
++
++	return a.walker.WalkFiles(rc, lo.Keys(links), func(target string, info os.FileInfo, opener analyzer.Opener) error {
++		for _, filePath := range links[target] {
++			if err := analyzeFn(filePath, target, info, opener); err != nil {
++				return err
++			}
++		}
++		return nil
++	})
++}
++
++// renamedFileInfo is the file info of a hard link or its target under the path of the other one.
++type renamedFileInfo struct {
++	os.FileInfo
++	filePath string
++}
++
++func (fi renamedFileInfo) Name() string {
++	return path.Base(fi.filePath)
++}
++
+ func (a Artifact) diffIDs(configFile *v1.ConfigFile) []string {
+ 	if configFile == nil {
+ 		return nil
+diff --git a/pkg/fanal/walker/tar.go b/pkg/fanal/walker/tar.go
+index 228b1b7..5c97611 100644
+--- a/pkg/fanal/walker/tar.go
++++ b/pkg/fanal/walker/tar.go
+@@ -4,6 +4,7 @@ import (
+ 	"archive/tar"
+ 	"io"
+ 	"io/fs"
++	"os"
+ 	"path"
+ 	"path/filepath"
+ 	"strings"
+@@ -11,6 +12,7 @@ import (
+ 	"golang.org/x/xerrors"
+ 
+ 	"github.com/aquasecurity/trivy/pkg/fanal/utils"
++	"github.com/aquasecurity/trivy/pkg/set"
+ )
+ 
+ const (
+@@ -32,7 +34,13 @@ func NewLayerTar(opt Option) LayerTar {
+ 	}
+ }
+ 
+-func (w LayerTar) Walk(layer io.Reader, analyzeFn WalkFunc) ([]string, []string, error) {
++// LinkFunc is called for each hard link in a layer.
++// "target" is the path the link refers to and "info" comes from the header of the link itself, whose size is 0.
++type LinkFunc func(filePath, target string, info os.FileInfo)
++
++// Walk calls analyzeFn for each regular file and linkFn for each hard link.
++// A hard link has no content in the layer, so its target must be read with WalkFiles.
++func (w LayerTar) Walk(layer io.Reader, analyzeFn WalkFunc, linkFn LinkFunc) ([]string, []string, error) {
+ 	var opqDirs, whFiles, skippedDirs []string
+ 	tr := tar.NewReader(layer)
+ 	for {
+@@ -43,9 +51,7 @@ func (w LayerTar) Walk(layer io.Reader, analyzeFn WalkFunc) ([]string, []string,
+ 			return nil, nil, xerrors.Errorf("failed to extract the archive: %w", err)
+ 		}
+ 
+-		// filepath.Clean cannot be used since tar file paths should be OS-agnostic.
+-		filePath := path.Clean(hdr.Name)
+-		filePath = strings.TrimLeft(filePath, "/")
++		filePath := cleanTarPath(hdr.Name)
+ 		fileDir, fileName := path.Split(filePath)
+ 
+ 		// e.g. etc/.wh..wh..opq
+@@ -67,11 +73,11 @@ func (w LayerTar) Walk(layer io.Reader, analyzeFn WalkFunc) ([]string, []string,
+ 				skippedDirs = append(skippedDirs, filePath)
+ 				continue
+ 			}
+-		case tar.TypeReg:
++		case tar.TypeReg, tar.TypeLink:
+ 			if utils.SkipPath(filePath, w.skipFiles) {
+ 				continue
+ 			}
+-		// symlinks and hardlinks have no content in reader, skip them
++		// symlinks have no content in reader, skip them
+ 		default:
+ 			continue
+ 		}
+@@ -80,6 +86,11 @@ func (w LayerTar) Walk(layer io.Reader, analyzeFn WalkFunc) ([]string, []string,
+ 			continue
+ 		}
+ 
++		if hdr.Typeflag == tar.TypeLink {
++			linkFn(filePath, cleanTarPath(hdr.Linkname), hdr.FileInfo())
++			continue
++		}
++
+ 		// A regular file will reach here.
+ 		if err = w.processFile(filePath, tr, hdr.FileInfo(), analyzeFn); err != nil {
+ 			return nil, nil, xerrors.Errorf("failed to process the file: %w", err)
+@@ -88,6 +99,38 @@ func (w LayerTar) Walk(layer io.Reader, analyzeFn WalkFunc) ([]string, []string,
+ 	return opqDirs, whFiles, nil
+ }
+ 
++// WalkFiles calls analyzeFn only for the regular files in filePaths and stops reading once all of them are found.
++// The options to skip files and directories are not applied, as the files are requested explicitly.
++func (w LayerTar) WalkFiles(layer io.Reader, filePaths []string, analyzeFn WalkFunc) error {
++	remaining := set.New(filePaths...)
++	tr := tar.NewReader(layer)
++	for remaining.Size() > 0 {
++		hdr, err := tr.Next()
++		if err == io.EOF {
++			break
++		} else if err != nil {
++			return xerrors.Errorf("failed to extract the archive: %w", err)
++		}
++
++		filePath := cleanTarPath(hdr.Name)
++		if hdr.Typeflag != tar.TypeReg || !remaining.Contains(filePath) {
++			continue
++		}
++		remaining.Remove(filePath)
++
++		if err = w.processFile(filePath, tr, hdr.FileInfo(), analyzeFn); err != nil {
++			return xerrors.Errorf("failed to process the file: %w", err)
++		}
++	}
++	return nil
++}
++
++// cleanTarPath normalizes a path in a tar header.
++// filepath.Clean cannot be used since tar file paths should be OS-agnostic.
++func cleanTarPath(p string) string {
++	return strings.TrimLeft(path.Clean(p), "/")
++}
++
+ func (w LayerTar) processFile(filePath string, tr *tar.Reader, fi fs.FileInfo, analyzeFn WalkFunc) error {
+ 	cf := newCachedFile(fi.Size(), tr)
+ 	defer func() {
+diff --git a/pkg/fanal/walker/tar_test.go b/pkg/fanal/walker/tar_test.go
+index 245d3b3..4813bf1 100644
+--- a/pkg/fanal/walker/tar_test.go
++++ b/pkg/fanal/walker/tar_test.go
+@@ -1,7 +1,10 @@
+ package walker_test
+ 
+ import (
++	"archive/tar"
++	"bytes"
+ 	"errors"
++	"io"
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
+@@ -78,7 +81,7 @@ func TestLayerTar_Walk(t *testing.T) {
+ 			require.NoError(t, err)
+ 
+ 			w := walker.NewLayerTar(tt.option)
+-			gotOpqDirs, gotWhFiles, err := w.Walk(f, tt.analyzeFn)
++			gotOpqDirs, gotWhFiles, err := w.Walk(f, tt.analyzeFn, func(_, _ string, _ os.FileInfo) {})
+ 			if tt.wantErr != "" {
+ 				require.ErrorContains(t, err, tt.wantErr)
+ 				return
+@@ -89,3 +92,92 @@ func TestLayerTar_Walk(t *testing.T) {
+ 		})
+ 	}
+ }
++
++// ostreeLayer is a layer in the format of ostree-based images, where files are hard links to objects.
++func ostreeLayer(t *testing.T) *bytes.Reader {
++	t.Helper()
++	const object = "sysroot/ostree/repo/objects/06/7d88.file"
++
++	var buf bytes.Buffer
++	tw := tar.NewWriter(&buf)
++	for _, f := range []struct {
++		hdr     tar.Header
++		content string
++	}{
++		{hdr: tar.Header{Name: "sysroot/ostree/", Typeflag: tar.TypeDir}},
++		{hdr: tar.Header{Name: object, Typeflag: tar.TypeReg}, content: "ID=fedora"},
++		{hdr: tar.Header{Name: "./usr/lib/os-release", Typeflag: tar.TypeLink, Linkname: "/" + object}},
++		{hdr: tar.Header{Name: "etc/os-release", Typeflag: tar.TypeSymlink, Linkname: "../usr/lib/os-release"}},
++		{hdr: tar.Header{Name: "usr/lib/other", Typeflag: tar.TypeReg}, content: "other"},
++	} {
++		f.hdr.Mode = 0o644
++		f.hdr.Size = int64(len(f.content))
++		require.NoError(t, tw.WriteHeader(&f.hdr))
++		_, err := tw.Write([]byte(f.content))
++		require.NoError(t, err)
++	}
++	require.NoError(t, tw.Close())
++	return bytes.NewReader(buf.Bytes())
++}
++
++func TestLayerTar_Walk_HardLink(t *testing.T) {
++	tests := []struct {
++		name      string
++		option    walker.Option
++		wantFiles []string
++		wantLinks map[string]string
++	}{
++		{
++			name:      "hard link",
++			wantFiles: []string{"sysroot/ostree/repo/objects/06/7d88.file", "usr/lib/other"},
++			wantLinks: map[string]string{"usr/lib/os-release": "sysroot/ostree/repo/objects/06/7d88.file"},
++		},
++		{
++			name:      "skip the hard link",
++			option:    walker.Option{SkipFiles: []string{"usr/lib/os-release"}},
++			wantFiles: []string{"sysroot/ostree/repo/objects/06/7d88.file", "usr/lib/other"},
++			wantLinks: make(map[string]string),
++		},
++		{
++			name:      "skip the directory of the target",
++			option:    walker.Option{SkipDirs: []string{"sysroot/ostree"}},
++			wantFiles: []string{"usr/lib/other"},
++			wantLinks: map[string]string{"usr/lib/os-release": "sysroot/ostree/repo/objects/06/7d88.file"},
++		},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			var gotFiles []string
++			gotLinks := make(map[string]string)
++			_, _, err := walker.NewLayerTar(tt.option).Walk(ostreeLayer(t), func(filePath string, info os.FileInfo, _ analyzer.Opener) error {
++				if !info.IsDir() {
++					gotFiles = append(gotFiles, filePath)
++				}
++				return nil
++			}, func(filePath, target string, _ os.FileInfo) {
++				gotLinks[filePath] = target
++			})
++			require.NoError(t, err)
++			assert.Equal(t, tt.wantFiles, gotFiles)
++			assert.Equal(t, tt.wantLinks, gotLinks)
++		})
++	}
++}
++
++func TestLayerTar_WalkFiles(t *testing.T) {
++	got := make(map[string]string)
++	w := walker.NewLayerTar(walker.Option{SkipDirs: []string{"sysroot/ostree"}})
++	err := w.WalkFiles(ostreeLayer(t), []string{"sysroot/ostree/repo/objects/06/7d88.file", "missing"},
++		func(filePath string, _ os.FileInfo, opener analyzer.Opener) error {
++			r, err := opener()
++			require.NoError(t, err)
++			defer r.Close()
++
++			b, err := io.ReadAll(r)
++			require.NoError(t, err)
++			got[filePath] = string(b)
++			return nil
++		})
++	require.NoError(t, err)
++	assert.Equal(t, map[string]string{"sysroot/ostree/repo/objects/06/7d88.file": "ID=fedora"}, got)
++}

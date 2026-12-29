@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,8 +29,12 @@ import (
 // versionsEnv is the repository's pin file, relative to this package.
 const versionsEnv = "../../versions.env"
 
+// patchesDir holds the patches applied to the Trivy source.
+const patchesDir = "../../patches/trivy"
+
 // trivyVersionRegexp matches the Scanner.Version the image stamps,
-// "<version> (<short-sha>)". The version comes from TRIVY_BASE_IMAGE_VERSION
+// "<version> (<short-sha>)", or "<version> (<short-sha>+patched.<names>)" when
+// patchesDir has patches. The version comes from TRIVY_BASE_IMAGE_VERSION
 // in versions.env, the pin the image is built FROM, so a Trivy bump needs no
 // test change; the sha changes with every bump and is matched by pattern.
 func trivyVersionRegexp(t *testing.T) *regexp.Regexp {
@@ -38,7 +43,17 @@ func trivyVersionRegexp(t *testing.T) *regexp.Regexp {
 	require.NoError(t, err)
 	m := regexp.MustCompile(`(?m)^TRIVY_BASE_IMAGE_VERSION=(\S+)$`).FindSubmatch(data)
 	require.NotNil(t, m, "TRIVY_BASE_IMAGE_VERSION missing from %s", versionsEnv)
-	return regexp.MustCompile(`^` + regexp.QuoteMeta(string(m[1])) + ` \([0-9a-f]{8,}\)$`)
+
+	patches, err := filepath.Glob(filepath.Join(patchesDir, "*.patch"))
+	require.NoError(t, err)
+	var suffix string
+	if len(patches) > 0 {
+		suffix = "+patched"
+	}
+	for _, p := range patches {
+		suffix += "." + strings.TrimSuffix(filepath.Base(p), ".patch")
+	}
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(string(m[1])) + ` \([0-9a-f]{8,}` + regexp.QuoteMeta(suffix) + `\)$`)
 }
 
 func assertTrivyScanner(t *testing.T, s harbor.Scanner) {

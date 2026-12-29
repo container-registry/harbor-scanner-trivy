@@ -63,7 +63,7 @@ PR with the reference, the digest and the cosign command.
 
 | Workflow | Inputs | Publishes |
 |----------|--------|-----------|
-| `pr-image.yml` | `cmd/`, `pkg/`, `go.mod`, `go.sum`, `Dockerfile`, `versions.env`, `Taskfile.yml`, `trivy-cve-overrides.txt`, the image workflows, `.github/actions/setup/` | `8gears.container-registry.com/8gcr-dev/harbor-scanner-trivy:pr-N` |
+| `pr-image.yml` | `cmd/`, `pkg/`, `go.mod`, `go.sum`, `Dockerfile`, `versions.env`, `Taskfile.yml`, `trivy-cve-overrides.txt`, `patches/trivy/*.patch`, the image workflows, `.github/actions/setup/` | `8gears.container-registry.com/8gcr-dev/harbor-scanner-trivy:pr-N` |
 | `pr-chart.yml` | `deploy/chart/`, `pr-chart.yml`, `chart-annotate-images.sh` | `oci://8gears.container-registry.com/8gcr-dev/charts/harbor-scanner-trivy:X.Y.Z-pr.N` |
 
 - A workflow publishes when the PR's diff against `main` touches one of its
@@ -213,7 +213,8 @@ releases the adapter artifacts (see Release Artifacts below).
 Review is deliberately manual: `versions.env` changes trigger the PR preview
 image, which compiles Trivy from source at the new pin and asserts every entry
 in `trivy-cve-overrides.txt` against the pristine tag, so a stale override
-fails the build instead of shipping.
+fails the build instead of shipping. A patch in `patches/trivy` that no longer
+applies fails it too; see [its README](../patches/trivy/README.md).
 
 Renovate also owns `go.mod`/`go.sum` (`gomod`) and the actions in `.github`
 (`github-actions`); there is no dependabot config. Go minor and patch updates
@@ -241,7 +242,7 @@ in their body; recompute the checksum by hand before merging.
 | Helm chart | `oci://8gears.container-registry.com/8gcr/charts/harbor-scanner-trivy:X.Y.Z`, cosign-signed |
 | Artifact Hub repo metadata | `oci://8gears.container-registry.com/8gcr/charts/harbor-scanner-trivy:artifacthub.io` |
 | Adapter binaries | `scanner-trivy_linux-{amd64,arm64}.tar.gz` release assets |
-| Trivy binaries | `trivy_linux-{amd64,arm64}.tar.gz` release assets (built from source at the `TRIVY_BASE_IMAGE_VERSION` pin) |
+| Trivy binaries | `trivy_linux-{amd64,arm64}.tar.gz` release assets (built from source at the `TRIVY_BASE_IMAGE_VERSION` pin, with the patches in `patches/trivy`) |
 | Checksums | `checksums.txt` release asset (SHA256 of all tarballs) |
 | Changelog | `CHANGELOG.md` and the GitHub Release |
 
