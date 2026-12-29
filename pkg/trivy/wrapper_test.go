@@ -42,6 +42,31 @@ func TestCacheConfigurationReachesTrivyWithoutCredentialsInArgs(t *testing.T) {
 	require.NotContains(t, w.redactCacheCredentials("dial rediss://user:private@cache:6379/0 failed: private"), "private")
 }
 
+func TestScannersArePassedForVulnerabilityReportsOnly(t *testing.T) {
+	for _, tc := range []struct {
+		format   Format
+		scanners bool
+	}{
+		{FormatJSON, true},
+		{FormatSPDX, false},
+		{FormatCycloneDX, false},
+	} {
+		t.Run(string(tc.format), func(t *testing.T) {
+			ambassador := ext.NewMockAmbassador()
+			ambassador.On("Environ").Return([]string{})
+			ambassador.On("LookPath", "trivy").Return("/usr/local/bin/trivy", nil)
+			w := &wrapper{config: etc.Trivy{Scanners: "vuln", VulnType: "os,library", ImageSrc: "remote"}, ambassador: ambassador}
+			target := ScanTarget{kind: TargetImage, ref: ImageRef{Name: "alpine", Auth: NoAuth{}}}
+			cmd, err := w.prepareScanCmd(context.Background(), target, "report.json", ScanOption{Format: tc.format}, t.TempDir())
+			require.NoError(t, err)
+			args := strings.Join(cmd.Args, " ")
+			require.Equal(t, tc.scanners, strings.Contains(args, "--scanners vuln"))
+			require.Contains(t, args, "--vuln-type os,library")
+			require.Contains(t, args, "--image-src remote")
+		})
+	}
+}
+
 func TestScanErrorPreservesCauseAndClassificationAfterRedaction(t *testing.T) {
 	for _, cause := range []error{context.Canceled, &exec.ExitError{}} {
 		t.Run(fmt.Sprintf("%T", cause), func(t *testing.T) {

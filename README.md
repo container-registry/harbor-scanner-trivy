@@ -196,7 +196,7 @@ The adapter reads all configuration from environment variables at startup; it ha
 | `SCANNER_TRIVY_REPORTS_DIR` | `/home/scanner/.cache/reports` | Trivy reports directory |
 | `SCANNER_TRIVY_DEBUG_MODE` | `false` | Enable Trivy debug mode |
 | `SCANNER_TRIVY_VULN_TYPE` | `os,library` | Comma-separated vulnerability types: `os`, `library` |
-| `SCANNER_TRIVY_SECURITY_CHECKS` | `vuln` | Comma-separated security issues to detect: `vuln`, `config`, `secret` |
+| `SCANNER_TRIVY_SECURITY_CHECKS` | `vuln` | Comma-separated security issues to detect: `vuln`, `config`, `secret`. Used for vulnerability reports, not for SBOM generation. `TRIVY_SCANNERS` in the environment of the adapter still applies to SBOM generation |
 | `SCANNER_TRIVY_SEVERITY` | `UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL` | Comma-separated severities to report |
 | `SCANNER_TRIVY_IGNORE_UNFIXED` | `false` | Report only vulnerabilities with a fix available |
 | `SCANNER_TRIVY_IGNORE_POLICY` | N/A | Path to a Trivy ignore policy OPA Rego file |
