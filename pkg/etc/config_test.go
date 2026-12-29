@@ -66,6 +66,32 @@ func TestExplicitlyEmptyValueOverridesTheDefault(t *testing.T) {
 	})
 }
 
+func TestDefaultFilePatternsYieldToUserSettings(t *testing.T) {
+	const fallback, user = "dpkg:^fallback$", "dockerfile:^user$"
+	testCases := []struct {
+		name string
+		envs Envs
+		want string
+	}{
+		{name: "neither set", want: fallback},
+		{name: "adapter setting", envs: Envs{"SCANNER_TRIVY_FILE_PATTERNS": user}, want: user},
+		{name: "empty adapter setting", envs: Envs{"SCANNER_TRIVY_FILE_PATTERNS": ""}},
+		// No flag: Trivy reads the inherited variable itself.
+		{name: "Trivy variable", envs: Envs{"TRIVY_FILE_PATTERNS": user}},
+		{name: "both set", envs: Envs{"SCANNER_TRIVY_FILE_PATTERNS": user, "TRIVY_FILE_PATTERNS": "helm:^other$"}, want: user},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			unsetEnv(t, "SCANNER_TRIVY_FILE_PATTERNS")
+			unsetEnv(t, "TRIVY_FILE_PATTERNS")
+			for k, v := range tc.envs {
+				t.Setenv(k, v)
+			}
+			require.Equal(t, tc.want, filePatterns(tc.envs["SCANNER_TRIVY_FILE_PATTERNS"], fallback))
+		})
+	}
+}
+
 func TestGetConfig(t *testing.T) {
 	testCases := []struct {
 		name           string
@@ -103,6 +129,7 @@ func TestGetConfig(t *testing.T) {
 					ImageSrc:         "remote",
 					SkipVersionCheck: true,
 					DisableTelemetry: true,
+					FilePatterns:     "dpkg:^usr/lib/sysimage/dpkg/status$",
 				},
 				RedisPool: RedisPool{
 					URL:               "redis://localhost:6379",
@@ -150,6 +177,7 @@ func TestGetConfig(t *testing.T) {
 					ImageSrc:         "remote",
 					SkipVersionCheck: true,
 					DisableTelemetry: true,
+					FilePatterns:     "dpkg:^usr/lib/sysimage/dpkg/status$",
 				},
 				RedisPool: RedisPool{
 					URL:               "redis://localhost:6379",
@@ -201,6 +229,7 @@ func TestGetConfig(t *testing.T) {
 				"SCANNER_TRIVY_SKIP_VERSION_CHECK":   "false",
 				"SCANNER_TRIVY_DISABLE_TELEMETRY":    "false",
 				"SCANNER_TRIVY_MAX_IMAGE_SIZE":       "5GB",
+				"SCANNER_TRIVY_FILE_PATTERNS":        "dpkg:^usr/lib/sysimage/dpkg/status$",
 				"SCANNER_TRIVY_CHILD_GOMEMLIMIT":     "off",
 
 				"SCANNER_STORE_REDIS_NAMESPACE":    "store.ns",
@@ -252,6 +281,7 @@ func TestGetConfig(t *testing.T) {
 					SkipVersionCheck:  false,
 					DisableTelemetry:  false,
 					MaxImageSize:      "5GB",
+					FilePatterns:      "dpkg:^usr/lib/sysimage/dpkg/status$",
 					ChildGoMemLimit:   "off",
 				},
 				RedisPool: RedisPool{

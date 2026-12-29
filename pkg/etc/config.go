@@ -67,6 +67,9 @@ type Trivy struct {
 	SkipVersionCheck bool   `env:"SCANNER_TRIVY_SKIP_VERSION_CHECK" envDefault:"true"`
 	DisableTelemetry bool   `env:"SCANNER_TRIVY_DISABLE_TELEMETRY" envDefault:"true"`
 	MaxImageSize     string `env:"SCANNER_TRIVY_MAX_IMAGE_SIZE"`
+	// GetConfig applies defaultFilePatterns when neither this variable nor
+	// Trivy's own TRIVY_FILE_PATTERNS is present.
+	FilePatterns string `env:"SCANNER_TRIVY_FILE_PATTERNS"`
 	// Empty derives a soft limit from the container memory limit, "off" leaves
 	// the child environment untouched; see childGoMemLimit.
 	ChildGoMemLimit string `env:"SCANNER_TRIVY_CHILD_GOMEMLIMIT"`
@@ -125,6 +128,22 @@ func LogLevel() slog.Level {
 	return slog.LevelInfo
 }
 
+// Some Debian images keep the dpkg database here instead of in /var/lib/dpkg.
+const defaultFilePatterns = "dpkg:^usr/lib/sysimage/dpkg/status$"
+
+// filePatterns returns fallback only when the user set neither variable. Trivy
+// lets --file-patterns replace TRIVY_FILE_PATTERNS, so passing a default next to
+// the inherited variable would drop the user's patterns. An empty value counts
+// as set, which leaves a way to turn the default off.
+func filePatterns(configured, fallback string) string {
+	for _, name := range []string{"SCANNER_TRIVY_FILE_PATTERNS", "TRIVY_FILE_PATTERNS"} {
+		if _, ok := os.LookupEnv(name); ok {
+			return configured
+		}
+	}
+	return fallback
+}
+
 func GetConfig() (Config, error) {
 	var cfg Config
 	err := env.Parse(&cfg)
@@ -139,6 +158,7 @@ func GetConfig() (Config, error) {
 	if _, ok := os.LookupEnv("SCANNER_TRIVY_IMAGE_SRC"); !ok {
 		cfg.Trivy.ImageSrc = "remote"
 	}
+	cfg.Trivy.FilePatterns = filePatterns(cfg.Trivy.FilePatterns, defaultFilePatterns)
 
 	if _, ok := os.LookupEnv("SCANNER_TRIVY_DEBUG_MODE"); !ok {
 		if LogLevel() == slog.LevelDebug {

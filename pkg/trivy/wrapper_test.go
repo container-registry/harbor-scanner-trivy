@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -822,6 +823,54 @@ func TestScanCommandCarriesTheDefaultEngineFlags(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, sbom.Args, "--image-src")
 	require.Subset(t, sbom.Args, []string{"--skip-version-check", "--disable-telemetry"})
+}
+
+func TestFilePatternsAreAnImageScanFlag(t *testing.T) {
+	const pattern = "dpkg:^usr/lib/sysimage/dpkg/status$"
+	image := ScanTarget{kind: TargetImage, ref: ImageRef{Name: "debian:13", Auth: NoAuth{}}}
+	testCases := []struct {
+		name     string
+		patterns string
+		target   ScanTarget
+		format   Format
+		want     bool
+	}{
+		{name: "vulnerability scan", patterns: pattern, target: image, format: FormatJSON, want: true},
+		{name: "SBOM generation", patterns: pattern, target: image, format: FormatSPDX, want: true},
+		{name: "unset", target: image, format: FormatJSON},
+		{name: "scan of an SBOM file", patterns: pattern, target: ScanTarget{kind: TargetSBOM, filePath: "sbom.json"}, format: FormatJSON},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ambassador := ext.NewMockAmbassador()
+			ambassador.On("Environ").Return([]string{})
+			ambassador.On("LookPath", "trivy").Return("/usr/local/bin/trivy", nil)
+			w := &wrapper{config: etc.Trivy{FilePatterns: tc.patterns}, ambassador: ambassador}
+
+			cmd, err := w.prepareScanCmd(context.Background(), tc.target, "report.json", ScanOption{Format: tc.format}, t.TempDir())
+			require.NoError(t, err)
+			if !tc.want {
+				require.NotContains(t, cmd.Args, "--file-patterns")
+				return
+			}
+			i := slices.Index(cmd.Args, "--file-patterns")
+			require.NotEqual(t, -1, i)
+			require.Equal(t, pattern, cmd.Args[i+1])
+		})
+	}
+}
+
+func TestInheritedFilePatternsReachTrivy(t *testing.T) {
+	const inherited = "TRIVY_FILE_PATTERNS=dpkg:^usr/lib/sysimage/dpkg/status$"
+	ambassador := ext.NewMockAmbassador()
+	ambassador.On("Environ").Return([]string{inherited})
+	ambassador.On("LookPath", "trivy").Return("/usr/local/bin/trivy", nil)
+	w := &wrapper{config: etc.Trivy{CacheBackend: "fs"}, ambassador: ambassador}
+
+	cmd, err := w.prepareScanCmd(context.Background(), ScanTarget{kind: TargetImage, ref: ImageRef{Name: "debian:13", Auth: NoAuth{}}}, "report.json", ScanOption{Format: FormatJSON}, t.TempDir())
+	require.NoError(t, err)
+	require.Contains(t, cmd.Env, inherited)
+	require.NotContains(t, cmd.Args, "--file-patterns")
 }
 
 // Trivy's own scratch directory is named at random, so the only way to tell a

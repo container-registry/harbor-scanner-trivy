@@ -318,6 +318,9 @@ func (w *wrapper) prepareScanCmd(ctx context.Context, target ScanTarget, outputF
 		if w.config.MaxImageSize != "" {
 			args = append(args, "--max-image-size", w.config.MaxImageSize)
 		}
+		if w.config.FilePatterns != "" {
+			args = append(args, "--file-patterns", w.config.FilePatterns)
+		}
 	}
 
 	if w.config.SkipVersionCheck {
