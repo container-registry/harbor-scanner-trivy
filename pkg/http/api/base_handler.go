@@ -37,6 +37,20 @@ var (
 		Type:    "application",
 		Subtype: "vnd.docker.distribution.manifest.v2+json",
 	}
+	// MimeTypeHarborRPMPackageV1 identifies standalone RPM package artifacts
+	// stored as OCI manifests. It is a native artifact MIME type, not an image
+	// manifest type, and is consumed by the SBOM capability only.
+	MimeTypeHarborRPMPackageV1 = MIMEType{
+		Type:    "application",
+		Subtype: "vnd.harbor.rpm.package.v1",
+	}
+	// MimeTypeHarborAPKPackageV1 identifies standalone Alpine APK package
+	// artifacts stored as OCI manifests. It is consumed by the SBOM capability
+	// only; .PKGINFO does not establish advisory coverage for vulnerability scans.
+	MimeTypeHarborAPKPackageV1 = MIMEType{
+		Type:    "application",
+		Subtype: "vnd.harbor.apk.package.v1",
+	}
 	MimeTypeScanResponse = MIMEType{
 		Type:    "application",
 		Subtype: "vnd.scanner.adapter.scan.response+json",
@@ -65,6 +79,8 @@ var (
 
 	MediaTypeSPDX      MediaType = "application/spdx+json"
 	MediaTypeCycloneDX MediaType = "application/vnd.cyclonedx+json"
+	MediaTypeRPM       MediaType = "application/x-rpm"
+	MediaTypeAPK       MediaType = "application/vnd.alpine.package.v2"
 )
 
 type MIMEType struct {

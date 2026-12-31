@@ -424,7 +424,7 @@ tasks:
 
   test:integration:
     desc: "Run integration tests (build tag: integration)"
-    cmd: go test -count=1 -tags=integration ./test/integration/...
+    cmd: go test -count=1 -tags=integration ./test/integration/... ./pkg/trivy/...
 
   test:component:
     desc: "Run component tests against the locally built image (requires Docker)"

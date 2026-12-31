@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/samber/lo"
@@ -109,8 +110,9 @@ func (h *requestHandler) AcceptScanRequest(res http.ResponseWriter, req *http.Re
 		return
 	}
 
-	// Set the default value for capability type if not specified.
-	if len(scanRequest.Capabilities) == 0 {
+	// Set the default value for capability type if not specified. Native
+	// artifacts are SBOM-only and must name the capability explicitly.
+	if len(scanRequest.Capabilities) == 0 && !isNativePackage(scanRequest.Artifact.MimeType) {
 		scanRequest.Capabilities = append(scanRequest.Capabilities, harbor.Capability{
 			Type: harbor.CapabilityTypeVulnerability,
 			ProducesMIMETypes: []api.MIMEType{
@@ -134,9 +136,93 @@ func (h *requestHandler) AcceptScanRequest(res http.ResponseWriter, req *http.Re
 	h.WriteJSON(res, scanResponse, api.MimeTypeScanResponse, http.StatusAccepted)
 }
 
+func nativePackageLabel(mimeType string) (string, bool) {
+	switch mimeType {
+	case api.MimeTypeHarborRPMPackageV1.String():
+		return "RPM", true
+	case api.MimeTypeHarborAPKPackageV1.String():
+		return "APK", true
+	default:
+		return "", false
+	}
+}
+
+func isNativePackage(mimeType string) bool {
+	_, ok := nativePackageLabel(mimeType)
+	return ok
+}
+
+func (h *requestHandler) validateArtifactMimeType(mimeType string) *api.Error {
+	if mimeType == "" || isNativePackage(mimeType) {
+		return nil
+	}
+	// Reject near-miss native types and package layer media types instead of
+	// silently treating them as container image manifests.
+	lower := strings.ToLower(mimeType)
+	if strings.HasPrefix(lower, "application/vnd.harbor.") ||
+		strings.Contains(lower, "rpm") ||
+		strings.Contains(lower, "apk") ||
+		strings.Contains(lower, "alpine") {
+		return &api.Error{
+			HTTPCode: http.StatusUnprocessableEntity,
+			Message:  fmt.Sprintf("unsupported artifact mime type: %q", mimeType),
+		}
+	}
+	return nil
+}
+
+func (h *requestHandler) validateNativePackageCapabilities(label string, capabilities []harbor.Capability) *api.Error {
+	if len(capabilities) == 0 {
+		return &api.Error{
+			HTTPCode: http.StatusUnprocessableEntity,
+			Message:  fmt.Sprintf("missing capability for native %s package artifact", label),
+		}
+	}
+	for _, c := range capabilities {
+		if c.Type != harbor.CapabilityTypeSBOM {
+			return &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  fmt.Sprintf("native %s package artifacts support only SBOM scans", label),
+			}
+		}
+		isSBOMReport := func(m api.MIMEType) bool {
+			return m.Type == api.MimeTypeSecuritySBOMReport.Type && m.Subtype == api.MimeTypeSecuritySBOMReport.Subtype
+		}
+		if label == "APK" {
+			// APK packages are strictly SBOM-only: reject any capability that
+			// also asks for another report type instead of enqueueing a job
+			// that can only fail.
+			if len(c.ProducesMIMETypes) != 1 || !isSBOMReport(c.ProducesMIMETypes[0]) {
+				return &api.Error{
+					HTTPCode: http.StatusUnprocessableEntity,
+					Message:  "native APK package artifacts support only SBOM reports",
+				}
+			}
+			continue
+		}
+		if !slices.ContainsFunc(c.ProducesMIMETypes, isSBOMReport) {
+			return &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  fmt.Sprintf("native %s package artifacts support only SBOM reports", label),
+			}
+		}
+	}
+	return nil
+}
+
 func (h *requestHandler) ValidateScanRequest(req harbor.ScanRequest) *api.Error {
+	if err := h.validateArtifactMimeType(req.Artifact.MimeType); err != nil {
+		return err
+	}
+
 	if err := h.validateCapabilities(req.Capabilities); err != nil {
 		return err
+	}
+
+	if label, ok := nativePackageLabel(req.Artifact.MimeType); ok {
+		if err := h.validateNativePackageCapabilities(label, req.Capabilities); err != nil {
+			return err
+		}
 	}
 
 	if req.Registry.URL == "" {
@@ -378,6 +464,8 @@ func (h *requestHandler) GetMetadata(res http.ResponseWriter, _ *http.Request) {
 				ConsumesMIMETypes: []string{
 					api.MimeTypeOCIImageManifest.String(),
 					api.MimeTypeDockerImageManifestV2.String(),
+					api.MimeTypeHarborRPMPackageV1.String(),
+					api.MimeTypeHarborAPKPackageV1.String(),
 				},
 				ProducesMIMETypes: []api.MIMEType{
 					api.MimeTypeSecuritySBOMReport,

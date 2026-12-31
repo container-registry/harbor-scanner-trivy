@@ -117,9 +117,17 @@ func (c *controller) scan(ctx context.Context, scanJobKey job.ScanJobKey, req *h
 		NonSSL: nonSSL,
 	}
 
+	if label, ok := nativePackageLabel(req.Artifact.MimeType); ok {
+		if !scanJobKey.MIMEType.Equal(api.MimeTypeSecuritySBOMReport) ||
+			(scanJobKey.MediaType != api.MediaTypeSPDX && scanJobKey.MediaType != api.MediaTypeCycloneDX) {
+			return xerrors.Errorf("native %s package artifacts support only SBOM reports", label)
+		}
+	}
+
 	*stage = "scan"
 	scanReport, err := c.wrapper.Scan(ctx, ref, trivy.ScanOption{
-		Format: determineFormat(scanJobKey.MediaType),
+		Format:           determineFormat(scanJobKey.MediaType),
+		ArtifactMIMEType: req.Artifact.MimeType,
 	})
 	if err != nil {
 		return xerrors.Errorf("running trivy wrapper: %w", err)
@@ -178,6 +186,17 @@ func (c *controller) decodeBasicAuth(value string) (auth trivy.RegistryAuth, err
 		Password: password,
 	}
 	return
+}
+
+func nativePackageLabel(mimeType string) (string, bool) {
+	switch mimeType {
+	case api.MimeTypeHarborRPMPackageV1.String():
+		return "RPM", true
+	case api.MimeTypeHarborAPKPackageV1.String():
+		return "APK", true
+	default:
+		return "", false
+	}
 }
 
 func determineFormat(m api.MediaType) trivy.Format {
