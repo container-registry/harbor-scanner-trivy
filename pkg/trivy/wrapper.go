@@ -42,6 +42,9 @@ type ImageRef struct {
 
 type ScanOption struct {
 	Format Format
+	// ArtifactMIMEType is the native artifact type from the Harbor request.
+	// Empty for container images.
+	ArtifactMIMEType string
 }
 
 // RegistryAuth wraps registry credentials.
@@ -113,6 +116,13 @@ func NewWrapper(config etc.Trivy, ambassador ext.Ambassador, tempRoot *TempRoot,
 }
 
 func (w *wrapper) Scan(ctx context.Context, imageRef ImageRef, opt ScanOption) (Report, error) {
+	if spec, ok := nativePackageSpecFor(opt.ArtifactMIMEType); ok && opt.Format != FormatSPDX && opt.Format != FormatCycloneDX {
+		return Report{}, &ScanError{
+			Category: ErrCategoryUnsupportedArtifact,
+			ImageRef: imageRef.Name,
+			Detail:   fmt.Sprintf("native %s package artifacts support only SBOM reports", spec.label),
+		}
+	}
 	if w.config.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, w.config.Timeout)
@@ -151,7 +161,13 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 	logger := slog.With(slog.String("image_ref", imageRef.Name))
 	logger.Debug("Started scanning")
 
-	target, err := newTarget(ctx, imageRef, w.config, w.ambassador, useSBOMAccessory, w.metrics)
+	var target ScanTarget
+	var err error
+	if isNativePackage(opt.ArtifactMIMEType) {
+		target, err = newNativePackageTarget(ctx, imageRef, opt.ArtifactMIMEType, w.config, w.ambassador, w.tempRoot)
+	} else {
+		target, err = newTarget(ctx, imageRef, w.config, w.ambassador, useSBOMAccessory, w.metrics)
+	}
 	if err != nil {
 		return Report{}, false, xerrors.Errorf("creating scan target: %w", err)
 	}
@@ -241,6 +257,16 @@ func (w *wrapper) scan(ctx context.Context, imageRef ImageRef, opt ScanOption, u
 	}
 	if gap != "" && w.scansOSPackages() {
 		logger.Warn("OS packages were not checked for vulnerabilities", slog.String("reason", gap))
+	}
+	if target.nativeMIMEType != "" {
+		if err := validateNativePackageInventory(target.nativeMIMEType, opt.Format, report.SBOM); err != nil {
+			return Report{}, target.fromAccessory, &ScanError{
+				Category: ErrCategoryUnscannable,
+				ImageRef: imageRef.Name,
+				Detail:   err.Error(),
+				Cause:    err,
+			}
+		}
 	}
 	return report, target.fromAccessory, nil
 }
@@ -422,6 +448,9 @@ func (w *wrapper) prepareScanCmd(ctx context.Context, target ScanTarget, outputF
 
 	cmd.Env = w.cacheEnv(w.ambassador.Environ())
 	cmd.Env = setEnv(cmd.Env, "TMPDIR="+childTemp)
+	if target.kind == TargetFilesystem && isNativeRPMPackage(target.nativeMIMEType) {
+		cmd.Env = setEnv(cmd.Env, "TRIVY_EXPERIMENTAL_RPM_ARCHIVE=true")
+	}
 	if limit := childGoMemLimit(w.config.ChildGoMemLimit); limit != "" {
 		cmd.Env = setEnv(cmd.Env, "GOMEMLIMIT="+limit)
 	}

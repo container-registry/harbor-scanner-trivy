@@ -25,8 +25,9 @@ import (
 type Target string
 
 const (
-	TargetSBOM  Target = "sbom"
-	TargetImage Target = "image"
+	TargetSBOM       Target = "sbom"
+	TargetImage      Target = "image"
+	TargetFilesystem Target = "fs"
 
 	// HarborSBOMArtifactType identifies Harbor-generated SBOM accessory
 	// artifacts. Harbor sets it as the accessory manifest's config media type
@@ -55,11 +56,13 @@ var scannableLayerMediaTypes = map[string]struct{}{
 }
 
 type ScanTarget struct {
-	img           v1.Image
-	ref           ImageRef
-	kind          Target
-	filePath      string // For SBOM
-	fromAccessory bool   // SBOM discovered via referrers, not sent by Harbor
+	img            v1.Image
+	ref            ImageRef
+	kind           Target
+	filePath       string // For SBOM and native package archives
+	cleanupDir     string // Private directory owned by a native package target
+	nativeMIMEType string
+	fromAccessory  bool // SBOM discovered via referrers, not sent by Harbor
 }
 
 func newTarget(ctx context.Context, imageRef ImageRef, config etc.Trivy, ambassador ext.Ambassador, useSBOMAccessory bool, recorders ...*metrics.Recorder) (ScanTarget, error) {
@@ -325,7 +328,7 @@ func classifyRemoteError(err error) ScanErrorCategory {
 
 func (t ScanTarget) Name() (string, error) {
 	switch t.kind {
-	case TargetSBOM:
+	case TargetSBOM, TargetFilesystem:
 		return t.filePath, nil
 	case TargetImage:
 		return t.ref.Name, nil
@@ -340,7 +343,7 @@ func (t ScanTarget) NonSSL() bool {
 
 func (t ScanTarget) Auth() RegistryAuth {
 	switch t.kind {
-	case TargetSBOM:
+	case TargetSBOM, TargetFilesystem:
 		return NoAuth{}
 	case TargetImage:
 		return t.ref.Auth
@@ -350,8 +353,14 @@ func (t ScanTarget) Auth() RegistryAuth {
 }
 
 func (t ScanTarget) Clean() error {
+	if t.cleanupDir != "" {
+		return os.RemoveAll(t.cleanupDir)
+	}
 	switch t.kind {
-	case TargetSBOM:
+	case TargetSBOM, TargetFilesystem:
+		if t.filePath == "" {
+			return nil
+		}
 		return os.Remove(t.filePath)
 	default:
 		return nil

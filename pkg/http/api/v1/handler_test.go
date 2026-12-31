@@ -184,6 +184,205 @@ func TestRequestHandler_ValidateScanRequest(t *testing.T) {
 				Message:  `unsupported SBOM media type: "application/unsupported"`,
 			},
 		},
+		{
+			Name: "Should accept native RPM package SBOM request",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeSBOM,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecuritySBOMReport,
+						},
+						Parameters: &harbor.CapabilityAttributes{
+							SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborRPMPackageV1.String(),
+				},
+			},
+		},
+		{
+			Name: "Should reject native RPM package vulnerability request",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeVulnerability,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecurityVulnerabilityReport,
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborRPMPackageV1.String(),
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  "native RPM package artifacts support only SBOM scans",
+			},
+		},
+		{
+			Name: "Should reject native RPM package request without capabilities",
+			Request: harbor.ScanRequest{
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborRPMPackageV1.String(),
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  "missing capability for native RPM package artifact",
+			},
+		},
+		{
+			Name: "Should reject near-miss native RPM package mime type",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeSBOM,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecuritySBOMReport,
+						},
+						Parameters: &harbor.CapabilityAttributes{
+							SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   "application/vnd.harbor.rpm.package.v2",
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  `unsupported artifact mime type: "application/vnd.harbor.rpm.package.v2"`,
+			},
+		},
+		{
+			Name: "Should accept native APK package SBOM request",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeSBOM,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecuritySBOMReport,
+						},
+						Parameters: &harbor.CapabilityAttributes{
+							SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborAPKPackageV1.String(),
+				},
+			},
+		},
+		{
+			Name: "Should reject native APK package vulnerability request",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeVulnerability,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecurityVulnerabilityReport,
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborAPKPackageV1.String(),
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  "native APK package artifacts support only SBOM scans",
+			},
+		},
+		{
+			Name: "Should reject native APK package request without capabilities",
+			Request: harbor.ScanRequest{
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborAPKPackageV1.String(),
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  "missing capability for native APK package artifact",
+			},
+		},
+		{
+			Name: "Should reject native APK package capability with non-SBOM report",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeSBOM,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecuritySBOMReport,
+							api.MimeTypeSecurityVulnerabilityReport,
+						},
+						Parameters: &harbor.CapabilityAttributes{
+							SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   api.MimeTypeHarborAPKPackageV1.String(),
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  "native APK package artifacts support only SBOM reports",
+			},
+		},
+		{
+			Name: "Should reject APK layer media type as artifact mime type",
+			Request: harbor.ScanRequest{
+				Capabilities: []harbor.Capability{
+					{
+						Type: harbor.CapabilityTypeSBOM,
+						ProducesMIMETypes: []api.MIMEType{
+							api.MimeTypeSecuritySBOMReport,
+						},
+						Parameters: &harbor.CapabilityAttributes{
+							SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+						},
+					},
+				},
+				Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+				Artifact: harbor.Artifact{
+					Repository: "library/team/tree",
+					Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+					MimeType:   string(api.MediaTypeAPK),
+				},
+			},
+			ExpectedError: &api.Error{
+				HTTPCode: http.StatusUnprocessableEntity,
+				Message:  `unsupported artifact mime type: "application/vnd.alpine.package.v2"`,
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -319,6 +518,84 @@ func TestRequestHandler_AcceptScanRequest(t *testing.T) {
 			store.AssertExpectations(t)
 		})
 	}
+}
+
+func TestRequestHandler_AcceptNativeRPMSBOMRequest(t *testing.T) {
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{
+			URL:           "https://core.harbor.domain",
+			Authorization: "Bearer JWTTOKENGOESHERE",
+		},
+		Artifact: harbor.Artifact{
+			Repository: "library/team/tree",
+			Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+			MimeType:   api.MimeTypeHarborRPMPackageV1.String(),
+		},
+		Capabilities: []harbor.Capability{
+			{
+				Type: harbor.CapabilityTypeSBOM,
+				ProducesMIMETypes: []api.MIMEType{
+					api.MimeTypeSecuritySBOMReport,
+				},
+				Parameters: &harbor.CapabilityAttributes{
+					SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+				},
+			},
+		},
+	}
+	body, err := json.Marshal(request)
+	require.NoError(t, err)
+
+	enqueuer := mock.NewEnqueuer()
+	enqueuer.On("Enqueue", mock.Anything, request).Return("job:rpm", nil).Once()
+
+	rr := httptest.NewRecorder()
+	r, err := http.NewRequest(http.MethodPost, "/api/v1/scan", strings.NewReader(string(body)))
+	require.NoError(t, err)
+	NewAPIHandler(etc.BuildInfo{}, etc.Config{}, enqueuer, mock.NewStore(), nil, nil).ServeHTTP(rr, r)
+
+	require.Equal(t, http.StatusAccepted, rr.Code)
+	assert.JSONEq(t, `{"id":"job:rpm"}`, rr.Body.String())
+	enqueuer.AssertExpectations(t)
+}
+
+func TestRequestHandler_AcceptNativeAPKSBOMRequest(t *testing.T) {
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{
+			URL:           "https://core.harbor.domain",
+			Authorization: "Bearer JWTTOKENGOESHERE",
+		},
+		Artifact: harbor.Artifact{
+			Repository: "library/team/tree",
+			Digest:     "sha256:6c3c624b58dbbcd3c0dd82b4c53f04194d1247c6eebdaab7c610cf7d66709b3b",
+			MimeType:   api.MimeTypeHarborAPKPackageV1.String(),
+		},
+		Capabilities: []harbor.Capability{
+			{
+				Type: harbor.CapabilityTypeSBOM,
+				ProducesMIMETypes: []api.MIMEType{
+					api.MimeTypeSecuritySBOMReport,
+				},
+				Parameters: &harbor.CapabilityAttributes{
+					SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+				},
+			},
+		},
+	}
+	body, err := json.Marshal(request)
+	require.NoError(t, err)
+
+	enqueuer := mock.NewEnqueuer()
+	enqueuer.On("Enqueue", mock.Anything, request).Return("job:apk", nil).Once()
+
+	rr := httptest.NewRecorder()
+	r, err := http.NewRequest(http.MethodPost, "/api/v1/scan", strings.NewReader(string(body)))
+	require.NoError(t, err)
+	NewAPIHandler(etc.BuildInfo{}, etc.Config{}, enqueuer, mock.NewStore(), nil, nil).ServeHTTP(rr, r)
+
+	require.Equal(t, http.StatusAccepted, rr.Code)
+	assert.JSONEq(t, `{"id":"job:apk"}`, rr.Body.String())
+	enqueuer.AssertExpectations(t)
 }
 
 func TestRequestHandler_GetScanReport(t *testing.T) {
@@ -851,7 +1128,9 @@ func TestRequestHandler_GetMetadata(t *testing.T) {
          "type": "sbom",
          "consumes_mime_types":[
             "application/vnd.oci.image.manifest.v1+json",
-            "application/vnd.docker.distribution.manifest.v2+json"
+            "application/vnd.docker.distribution.manifest.v2+json",
+            "application/vnd.harbor.rpm.package.v1",
+            "application/vnd.harbor.apk.package.v1"
          ],
          "produces_mime_types":[
             "application/vnd.security.sbom.report+json; version=1.0"
@@ -933,7 +1212,9 @@ func TestRequestHandler_GetMetadata(t *testing.T) {
          "type": "sbom",
          "consumes_mime_types":[
             "application/vnd.oci.image.manifest.v1+json",
-            "application/vnd.docker.distribution.manifest.v2+json"
+            "application/vnd.docker.distribution.manifest.v2+json",
+            "application/vnd.harbor.rpm.package.v1",
+            "application/vnd.harbor.apk.package.v1"
          ],
          "produces_mime_types":[
             "application/vnd.security.sbom.report+json; version=1.0"
@@ -1006,7 +1287,9 @@ func TestRequestHandler_GetMetadata(t *testing.T) {
          "type": "sbom",
          "consumes_mime_types":[
             "application/vnd.oci.image.manifest.v1+json",
-            "application/vnd.docker.distribution.manifest.v2+json"
+            "application/vnd.docker.distribution.manifest.v2+json",
+            "application/vnd.harbor.rpm.package.v1",
+            "application/vnd.harbor.apk.package.v1"
          ],
          "produces_mime_types":[
             "application/vnd.security.sbom.report+json; version=1.0"

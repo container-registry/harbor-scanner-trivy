@@ -388,7 +388,9 @@ func TestRestAPI(t *testing.T) {
       "type": "sbom",
       "consumes_mime_types": [
         "application/vnd.oci.image.manifest.v1+json",
-        "application/vnd.docker.distribution.manifest.v2+json"
+        "application/vnd.docker.distribution.manifest.v2+json",
+        "application/vnd.harbor.rpm.package.v1",
+        "application/vnd.harbor.apk.package.v1"
       ],
       "produces_mime_types": [
         "application/vnd.security.sbom.report+json; version=1.0"

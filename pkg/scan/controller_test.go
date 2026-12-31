@@ -247,6 +247,174 @@ func TestController_Scan(t *testing.T) {
 	}
 }
 
+func TestController_ScanNativeRPMPackage(t *testing.T) {
+	ctx := context.Background()
+	nativeMIME := api.MimeTypeHarborRPMPackageV1.String()
+	artifact := harbor.Artifact{
+		Repository: "library/team/tree",
+		Digest:     "sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+		MimeType:   nativeMIME,
+	}
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+		Artifact: artifact,
+		Capabilities: []harbor.Capability{
+			{
+				Type: harbor.CapabilityTypeSBOM,
+				ProducesMIMETypes: []api.MIMEType{
+					api.MimeTypeSecuritySBOMReport,
+				},
+				Parameters: &harbor.CapabilityAttributes{
+					SBOMMediaTypes: []api.MediaType{api.MediaTypeSPDX},
+				},
+			},
+		},
+	}
+	key := job.ScanJobKey{
+		ID:        "job:rpm",
+		MIMEType:  api.MimeTypeSecuritySBOMReport,
+		MediaType: api.MediaTypeSPDX,
+	}
+	trivyReport := trivy.Report{SBOM: map[string]any{"packages": []any{}}}
+	harborReport := harbor.ScanReport{
+		Artifact:  artifact,
+		MediaType: api.MediaTypeSPDX,
+		SBOM:      trivyReport.SBOM,
+	}
+
+	store := mock.NewStore()
+	store.On("UpdateStatus", ctx, key, job.Pending, []string(nil)).Return(nil).Once()
+	store.On("UpdateReport", ctx, key, harborReport).Return(nil).Once()
+	store.On("UpdateStatus", ctx, key, job.Finished, []string(nil)).Return(nil).Once()
+
+	wrapper := trivy.NewMockWrapper()
+	wrapper.On("Scan", ctx, trivy.ImageRef{
+		Name:   "core.harbor.domain:443/library/team/tree@sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+		Auth:   trivy.NoAuth{},
+		NonSSL: false,
+	}, trivy.ScanOption{
+		Format:           trivy.FormatSPDX,
+		ArtifactMIMEType: nativeMIME,
+	}).Return(trivyReport, nil).Once()
+
+	transformer := mock.NewTransformer()
+	transformer.On("Transform", api.MediaTypeSPDX, request, trivyReport).Return(harborReport).Once()
+
+	require.NoError(t, NewController(store, wrapper, transformer).Scan(ctx, key, &request))
+	store.AssertExpectations(t)
+	wrapper.AssertExpectations(t)
+	transformer.AssertExpectations(t)
+}
+
+func TestController_RejectsNativeRPMVulnerabilityJob(t *testing.T) {
+	ctx := context.Background()
+	nativeMIME := api.MimeTypeHarborRPMPackageV1.String()
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+		Artifact: harbor.Artifact{
+			Repository: "library/team/tree",
+			Digest:     "sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+			MimeType:   nativeMIME,
+		},
+	}
+	key := job.ScanJobKey{ID: "job:rpm", MIMEType: api.MimeTypeSecurityVulnerabilityReport}
+	store := mock.NewStore()
+	store.On("UpdateStatus", ctx, key, job.Pending, []string(nil)).Return(nil).Once()
+	store.On("UpdateStatus", ctx, key, job.Failed,
+		[]string{"native RPM package artifacts support only SBOM reports"}).Return(nil).Once()
+	wrapper := trivy.NewMockWrapper()
+	transformer := mock.NewTransformer()
+
+	require.NoError(t, NewController(store, wrapper, transformer).Scan(ctx, key, &request))
+	store.AssertExpectations(t)
+	wrapper.AssertNotCalled(t, "Scan", testifymock.Anything, testifymock.Anything, testifymock.Anything)
+	transformer.AssertNotCalled(t, "Transform", testifymock.Anything, testifymock.Anything, testifymock.Anything)
+}
+
+func TestController_ScanNativeAPKPackage(t *testing.T) {
+	ctx := context.Background()
+	nativeMIME := api.MimeTypeHarborAPKPackageV1.String()
+	artifact := harbor.Artifact{
+		Repository: "library/team/tree",
+		Digest:     "sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+		MimeType:   nativeMIME,
+	}
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+		Artifact: artifact,
+		Capabilities: []harbor.Capability{
+			{
+				Type: harbor.CapabilityTypeSBOM,
+				ProducesMIMETypes: []api.MIMEType{
+					api.MimeTypeSecuritySBOMReport,
+				},
+				Parameters: &harbor.CapabilityAttributes{
+					SBOMMediaTypes: []api.MediaType{api.MediaTypeCycloneDX},
+				},
+			},
+		},
+	}
+	key := job.ScanJobKey{
+		ID:        "job:apk",
+		MIMEType:  api.MimeTypeSecuritySBOMReport,
+		MediaType: api.MediaTypeCycloneDX,
+	}
+	trivyReport := trivy.Report{SBOM: map[string]any{"components": []any{}}}
+	harborReport := harbor.ScanReport{
+		Artifact:  artifact,
+		MediaType: api.MediaTypeCycloneDX,
+		SBOM:      trivyReport.SBOM,
+	}
+
+	store := mock.NewStore()
+	store.On("UpdateStatus", ctx, key, job.Pending, []string(nil)).Return(nil).Once()
+	store.On("UpdateReport", ctx, key, harborReport).Return(nil).Once()
+	store.On("UpdateStatus", ctx, key, job.Finished, []string(nil)).Return(nil).Once()
+
+	wrapper := trivy.NewMockWrapper()
+	wrapper.On("Scan", ctx, trivy.ImageRef{
+		Name:   "core.harbor.domain:443/library/team/tree@sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+		Auth:   trivy.NoAuth{},
+		NonSSL: false,
+	}, trivy.ScanOption{
+		Format:           trivy.FormatCycloneDX,
+		ArtifactMIMEType: nativeMIME,
+	}).Return(trivyReport, nil).Once()
+
+	transformer := mock.NewTransformer()
+	transformer.On("Transform", api.MediaTypeCycloneDX, request, trivyReport).Return(harborReport).Once()
+
+	require.NoError(t, NewController(store, wrapper, transformer).Scan(ctx, key, &request))
+	store.AssertExpectations(t)
+	wrapper.AssertExpectations(t)
+	transformer.AssertExpectations(t)
+}
+
+func TestController_RejectsNativeAPKVulnerabilityJob(t *testing.T) {
+	ctx := context.Background()
+	nativeMIME := api.MimeTypeHarborAPKPackageV1.String()
+	request := harbor.ScanRequest{
+		Registry: harbor.Registry{URL: "https://core.harbor.domain"},
+		Artifact: harbor.Artifact{
+			Repository: "library/team/tree",
+			Digest:     "sha256:917f5b7f4bef1b35ee90f03033f33a81002511c1e0767fd44276d4bd9cd2fa8e",
+			MimeType:   nativeMIME,
+		},
+	}
+	key := job.ScanJobKey{ID: "job:apk", MIMEType: api.MimeTypeSecurityVulnerabilityReport}
+	store := mock.NewStore()
+	store.On("UpdateStatus", ctx, key, job.Pending, []string(nil)).Return(nil).Once()
+	store.On("UpdateStatus", ctx, key, job.Failed,
+		[]string{"native APK package artifacts support only SBOM reports"}).Return(nil).Once()
+	wrapper := trivy.NewMockWrapper()
+	transformer := mock.NewTransformer()
+
+	require.NoError(t, NewController(store, wrapper, transformer).Scan(ctx, key, &request))
+	store.AssertExpectations(t)
+	wrapper.AssertNotCalled(t, "Scan", testifymock.Anything, testifymock.Anything, testifymock.Anything)
+	transformer.AssertNotCalled(t, "Transform", testifymock.Anything, testifymock.Anything, testifymock.Anything)
+}
+
 func TestController_ToRegistryAuth(t *testing.T) {
 	testCases := []struct {
 		Name          string
