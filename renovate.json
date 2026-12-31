@@ -70,11 +70,13 @@
       "prFooter": "## Release Notes\n\nThe adapter image now ships Trivy {{{newVersion}}}."
     },
     {
-      "description": "These pins carry a hand-computed *_SHA256_* line that Renovate cannot update",
+      "description": "These pins carry a *_SHA256_* line the regex manager does not touch. The script downloads the bumped asset and rewrites the pin in the same commit; renovate.yml allows exactly this command",
       "matchDepNames": ["norwoodj/helm-docs", "helm/chart-testing", "stackrox/kube-linter"],
-      "prBodyNotes": [
-        "Recompute the matching `*_SHA256_*` pin in `versions.env` before merging: Renovate bumps only the version, and the install step fails on the stale checksum."
-      ]
+      "postUpgradeTasks": {
+        "commands": ["node .github/scripts/sha256-pin.mjs {{{depName}}}"],
+        "fileFilters": ["versions.env"],
+        "executionMode": "update"
+      }
     }
   ]
 }

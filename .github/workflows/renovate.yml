@@ -74,4 +74,7 @@ jobs:
           renovate-version: ${{ steps.versions.outputs.renovate }}
         env:
           RENOVATE_REPOSITORIES: container-registry/harbor-scanner-trivy
+          # postUpgradeTasks in renovate.json run only if the templated
+          # command matches here. Just the checksum script, one depName arg.
+          RENOVATE_ALLOWED_COMMANDS: '["^node \\.github/scripts/sha256-pin\\.mjs [a-z0-9][a-z0-9._/-]*$"]'
           LOG_LEVEL: info
