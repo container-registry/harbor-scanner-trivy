@@ -13,16 +13,20 @@ helm install harbor-scanner-trivy \
   --namespace harbor -f values.yaml
 ```
 
-## Why `SSL_CERT_DIR` names two directories
+## Why `SSL_CERT_DIR` names several directories
 
-The chart sets `SSL_CERT_DIR=/etc/ssl/certs:/etc/scanner-trivy/extra-ca`.
+The chart sets
+`SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert:/etc/harbor/ssl/trivy:/etc/scanner-trivy/extra-ca`.
 
 Go's `crypto/x509` **replaces** its default directory list when `SSL_CERT_DIR`
 is set rather than adding to it. Pointing it at the mount alone would drop the
 system roots, and the first thing to break would be the Trivy DB download from
 `ghcr.io` - which looks like a network fault, not a trust one. Listing
 `/etc/ssl/certs` explicitly keeps the public bundle. Order does not matter; a
-certificate in either directory is trusted.
+certificate in any listed directory is trusted.
+
+The value also replaces the one the image sets, so the image's directories are
+repeated. A CA you mount yourself at `/etc/harbor/ca` stays trusted.
 
 ## Verifying
 

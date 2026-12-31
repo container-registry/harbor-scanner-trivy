@@ -40,8 +40,10 @@ RUN chown -R scanner:scanner /home/scanner /usr/local/bin/trivy
 ENV TRIVY_VERSION="${TRIVY_VERSION} (${TRIVY_COMMIT})"
 
 # Same CA directories as the Harbor images. A set SSL_CERT_DIR replaces Go's
-# defaults, so /etc/ssl/certs and /etc/pki/tls/certs are listed again.
-ENV SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert
+# defaults, so /etc/ssl/certs and /etc/pki/tls/certs are listed again. The
+# goharbor chart mounts its internal TLS CA at /etc/harbor/ssl/trivy.
+# deploy/chart extraCA repeats this list: keep both in sync.
+ENV SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert:/etc/harbor/ssl/trivy
 
 EXPOSE 8080
 EXPOSE 8443

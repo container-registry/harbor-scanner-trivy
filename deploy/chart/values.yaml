@@ -292,10 +292,10 @@ networkPolicy:
 # TLS call they make: pulling image layers from a registry with an internal CA,
 # a TLS Redis, a proxied Trivy DB source.
 #
-# The bundle is mounted at `/etc/scanner-trivy/extra-ca` and
-# `SSL_CERT_DIR=/etc/ssl/certs:/etc/scanner-trivy/extra-ca` is set. The system
-# path is listed explicitly on purpose: Go replaces its default directory list
-# when `SSL_CERT_DIR` is set, so omitting it would break every public TLS call.
+# The bundle is mounted at `/etc/scanner-trivy/extra-ca`, and `SSL_CERT_DIR` is
+# set to the image's own directories plus that one. The system path is listed
+# explicitly on purpose: Go replaces its default directory list when
+# `SSL_CERT_DIR` is set, so omitting it would break every public TLS call.
 extraCA:
   # -- Existing Secret holding one or more PEM certificates. Takes a cert-manager
   # CA Secret directly.
