@@ -18,7 +18,7 @@ tests:
             name: SSL_CERT_DIR
           any: true
 
-  - it: keeps the system bundle in SSL_CERT_DIR alongside the mount
+  - it: keeps the system bundle and the image's directories in SSL_CERT_DIR alongside the mount
     templates:
       - statefulset.yaml
     set:
@@ -26,12 +26,14 @@ tests:
     asserts:
       # Go REPLACES its default directory list when SSL_CERT_DIR is set, so
       # dropping /etc/ssl/certs here would break every public TLS call - the
-      # Trivy DB download from ghcr.io first.
+      # Trivy DB download from ghcr.io first. The value also replaces the
+      # image's, so a CA mounted through extraVolumes at /etc/harbor/ca would
+      # lose its trust without the image's directories.
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: SSL_CERT_DIR
-            value: "/etc/ssl/certs:/etc/scanner-trivy/extra-ca"
+            value: "/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert:/etc/harbor/ssl/trivy:/etc/scanner-trivy/extra-ca"
       - contains:
           path: spec.template.spec.containers[0].volumeMounts
           content:

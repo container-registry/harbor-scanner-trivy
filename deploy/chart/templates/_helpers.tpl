@@ -451,9 +451,11 @@ the user claimed through .Values.config / .Values.secret.
 {{- /* Go's crypto/x509 REPLACES its default directory list when SSL_CERT_DIR
       is set, so the system bundle has to be named explicitly or every public
       TLS call breaks - starting with the Trivy DB download from ghcr.io.
+      It also replaces the image's own value, so the image's directories are
+      repeated here (ENV SSL_CERT_DIR in the Dockerfile).
       Order is irrelevant: a cert in any listed directory is trusted. */}}
 - name: SSL_CERT_DIR
-  value: "/etc/ssl/certs:/etc/scanner-trivy/extra-ca"
+  value: "/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert:/etc/harbor/ssl/trivy:/etc/scanner-trivy/extra-ca"
 {{- end }}
 {{- end -}}
 

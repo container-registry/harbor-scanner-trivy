@@ -1,7 +1,7 @@
 ---
 # Trust an internal CA for the registry, Redis, and anything else the adapter
 # or the Trivy CLI dials. Mounted at /etc/scanner-trivy/extra-ca, with
-# SSL_CERT_DIR listing both it and the system bundle.
+# SSL_CERT_DIR listing it next to the system bundle and the image's directories.
 extraCA:
   existingSecret: corp-ca
   # Empty mounts every key in the Secret, which is what a multi-cert bundle

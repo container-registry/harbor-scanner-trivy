@@ -229,11 +229,12 @@ The adapter reads all configuration from environment variables at startup; it ha
 
 ### Private CA certificates
 
-The image sets `SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert`, the same value as
-the Harbor images. The adapter and the Trivy CLI it runs are Go programs, so both trust every PEM certificate in these
-directories on top of the public bundle: mount a private CA into `/etc/harbor/ca`, or keep the goharbor chart's
-`caBundleSecretName` mount at `/harbor_cust_cert`. Go does not read subdirectories and reads the certificates once per
-process. Setting `SSL_CERT_DIR` in the deployment replaces this list, as the chart's `extraCA` does.
+The image sets `SSL_CERT_DIR=/etc/ssl/certs:/etc/pki/tls/certs:/etc/harbor/ca:/harbor_cust_cert:/etc/harbor/ssl/trivy`, the
+same directories as the Harbor images. The adapter and the Trivy CLI it runs are Go programs, so both trust every PEM certificate in these
+directories on top of the public bundle: mount a private CA into `/etc/harbor/ca`, or keep the goharbor chart's mounts
+at `/harbor_cust_cert` (`caBundleSecretName`) and `/etc/harbor/ssl/trivy` (`internalTLS`). Go does not read subdirectories and reads the certificates once per
+process. Setting `SSL_CERT_DIR` in the deployment replaces this list. The chart's `extraCA` sets
+the same list plus its own mount.
 
 ### ostree-based images
 
