@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.45.0](https://github.com/container-registry/harbor-scanner-trivy/compare/v0.44.0...v0.45.0) (2026-12-31)
+
+
+### Features
+
+* Read hard-linked OS files with a patched Trivy ([#237](https://github.com/container-registry/harbor-scanner-trivy/issues/237)) ([1bb567c](https://github.com/container-registry/harbor-scanner-trivy/commit/1bb567c492d50979fca2c446a796326e54d03d24))
+* Read the dpkg database in /usr/lib/sysimage/dpkg by default ([#232](https://github.com/container-registry/harbor-scanner-trivy/issues/232)) ([c57d591](https://github.com/container-registry/harbor-scanner-trivy/commit/c57d59110055728dc4c33688bf90206b2371ec6f))
+* Warn when a scan covers no OS packages ([#234](https://github.com/container-registry/harbor-scanner-trivy/issues/234)) ([12bfb6b](https://github.com/container-registry/harbor-scanner-trivy/commit/12bfb6b121326fab4b35488b2a4da2ccd2289f5a))
+
+
+### Bug Fixes
+
+* **deps:** Override golang.org/x/net in the Trivy build ([#236](https://github.com/container-registry/harbor-scanner-trivy/issues/236)) ([9fe5261](https://github.com/container-registry/harbor-scanner-trivy/commit/9fe5261b17e795b097d6153076ceb7b73376a501))
+* **deps:** Update Go to 1.27.5 ([#235](https://github.com/container-registry/harbor-scanner-trivy/issues/235)) ([eed1b23](https://github.com/container-registry/harbor-scanner-trivy/commit/eed1b23d7aec9e264eb1498f5fe0d44524d074b6))
+* Keep packages of unsupported OSes in SBOMs ([#233](https://github.com/container-registry/harbor-scanner-trivy/issues/233)) ([a4a1bde](https://github.com/container-registry/harbor-scanner-trivy/commit/a4a1bdeaea03986a1803f531c9a78687c5740458))
+* Keep The Image CA Directories When extraCA Is Set ([#240](https://github.com/container-registry/harbor-scanner-trivy/issues/240)) ([6797aae](https://github.com/container-registry/harbor-scanner-trivy/commit/6797aae0fbbed349f0f37ea42db8b48e5113f47f))
+* Trust Mounted CA Certificates In The Adapter Image ([#208](https://github.com/container-registry/harbor-scanner-trivy/issues/208)) ([39f68a0](https://github.com/container-registry/harbor-scanner-trivy/commit/39f68a08f5a5c5e1bdb7b44f0ee262702b6bac06))
+
+
+### Upstream
+
+* fix: return an error where config checks and basic auth parsing panic ([#216](https://github.com/container-registry/harbor-scanner-trivy/issues/216)) ([eec22e0](https://github.com/container-registry/harbor-scanner-trivy/commit/eec22e0919ac339c57dc11b421371aae345b3adf))
+
 ## [0.44.0](https://github.com/container-registry/harbor-scanner-trivy/compare/v0.43.1...v0.44.0) (2026-12-02)
 
 
