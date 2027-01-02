@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.5](https://github.com/container-registry/harbor-scanner-trivy/compare/chart-v1.1.4...chart-v1.1.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* Keep The Image CA Directories When extraCA Is Set ([#240](https://github.com/container-registry/harbor-scanner-trivy/issues/240)) ([6797aae](https://github.com/container-registry/harbor-scanner-trivy/commit/6797aae0fbbed349f0f37ea42db8b48e5113f47f))
+
+
+### Miscellaneous
+
+* release adapter 0.45.0 ([#209](https://github.com/container-registry/harbor-scanner-trivy/issues/209)) ([94bca57](https://github.com/container-registry/harbor-scanner-trivy/commit/94bca570a3bc8ea0dec4100a7a75658db5dec01a))
+
 ## [1.1.4](https://github.com/container-registry/harbor-scanner-trivy/compare/chart-v1.1.3...chart-v1.1.4) (2026-12-02)
 
 
